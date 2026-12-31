@@ -1,0 +1,30 @@
+{
+  "KD_pix.mjs": {
+    "bytes": 96010,
+    "sha256": "bd15bbd0403f1b3e51c56c6f87327577a33eef585dfeacdaa6585213754d2d71"
+  },
+  "M2.mjs": {
+    "bytes": 7421,
+    "sha256": "fa2433bfaba20bf80d3e88c8bd27f4f0a57842200e3c5aa3a171c1c1b7052287"
+  },
+  "base.mjs": {
+    "bytes": 3049,
+    "sha256": "ae9561ef276edd343bf04b7403de61f5d92aaf2b41c90de1ddce90183d7a8dcc"
+  },
+  "base100.mjs": {
+    "bytes": 7466,
+    "sha256": "afc0f5f41875325e154953c47f173d4eeffd35ab8e598fae80319c8cf7831fe1"
+  },
+  "core.mjs": {
+    "bytes": 32590,
+    "sha256": "3b6e84e49bb75f7707b6b51d9a23486bce69b5d2eb330d35b9a2f8071afc790d"
+  },
+  "dual_pix.mjs": {
+    "bytes": 397705,
+    "sha256": "8f8353bbbda018832d77164644e6117eda75aed0a25d92a807a2813b62fa0124"
+  },
+  "high_pix.mjs": {
+    "bytes": 3221,
+    "sha256": "01b67e1fbd870d999969036185411620a8a5dd4c124cca2c40b4d8ed1f0cadb8"
+  }
+}
