@@ -1,6 +1,6 @@
 # Carepool · Kaggle AI Fur Good
 
-[App guide](app/README.md) · [Reproduction notebook](notebooks/petfinder_carepool_m4_reproducible.ipynb) *(Live Cloudflare Workers demo link will be added upon deployment.)*
+[Live demo (Cloudflare Workers + D1)](https://carepool-demo.iiinstanguanqi.workers.dev) · [App guide](app/README.md) · [Reproduction notebook](notebooks/petfinder_carepool_m4_reproducible.ipynb) · [168s Demo Video](https://youtu.be/rpiCZ9Xsd9k)
 
 Carepool helps a shelter decide which waiting animals to review first. Staff enter verified costs B and confirmed net receipts S. The public cap stays at `max(0, B - S)`. All payments and shelter profiles in this demo are fictional.
 
