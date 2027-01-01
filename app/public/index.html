@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8"><meta http-equiv="x-dns-prefetch-control" content="off"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light"><title>Carepool · Willow House Rescue</title>
 <link rel="icon" href="data:,"><link rel="stylesheet" href="style.css">
 <script type="module" src="client.mjs"></script>
@@ -10,155 +10,194 @@
 <header><div class="wrap top">
   <a class="logo" href="#fund"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true" fill="currentColor"><ellipse cx="11" cy="6" rx="3.1" ry="4.6" transform="rotate(-16 11 6)"/><ellipse cx="21" cy="6" rx="3.1" ry="4.6" transform="rotate(16 21 6)"/><ellipse cx="4.8" cy="13" rx="3" ry="4" transform="rotate(-31 5 13)"/><ellipse cx="27" cy="13" rx="3" ry="4" transform="rotate(31 27 13)"/><path d="M5 23Q16 1 27 23C29 34 19 27 16 28C13 27 3 34 5 23Z"/><path d="M16 25Q8 18 14 18L16 19L18 18Q24 18 16 25" fill="white"/></svg>Carepool</a>
 
-  <nav><a href="#fund">Care fund</a><a href="#shelter">Shelter workbench</a><a href="#sandbox">Judge sandbox</a><a href="#ledger">Ledger</a></nav>
-  <span class="local">Local simulation</span>
+  <nav><a href="#fund" data-i18n="fund"></a><a href="#shelter" data-i18n="shelter"></a><a href="#sandbox" data-i18n="sandbox"></a><a href="#ledger" data-i18n="ledger"></a></nav>
+  <span class="local" data-i18n="local"></span>
+<div class="langs" role="group" data-label="languages"><button data-lang="en" lang="en">EN</button><button data-lang="bm" lang="ms">BM</button><button data-lang="zh" lang="zh-Hans">中文</button></div>
 </div></header>
 <main class="wrap">
+<small id="native-review" data-i18n="nativeReview" hidden></small>
 <div id="notice" role="alert" hidden></div>
 <section id="fund">
   <div class="row" id="study-bar" hidden>
-    <div>Anonymous simulation study · No real money or personal data is collected.
-      <small id="study-note">Start to share anonymous choices, timing and return visits for up to 30 days on this browser.</small>
+    <div><span data-i18n="study"></span>
+      <small id="study-note" data-i18n="consent"></small>
     </div>
-    <button id="start-study">Start simulation</button>
+    <button id="start-study" data-i18n="start"></button>
   </div>
-  <div class="intro"><div class="kicker"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 10Q20 15 12 22Q4 15 4 10a8 8 0 1 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>Willow House Rescue &nbsp;·&nbsp; Selangor, Malaysia</div>
+  <div class="intro"><div class="kicker"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 10Q20 15 12 22Q4 15 4 10a8 8 0 1 1 16 0"/><circle cx="12" cy="10" r="3"/></svg><span data-i18n="location"></span></div>
 
-  <h1>One gift, one shared fund.</h1>
-  <p id="purpose"></p></div>
+  <h1 data-i18n="headline"></h1>
+  <p id="purpose"></p><small id="fund-value" data-i18n="pooled"></small></div>
   <div class="grid donor">
     <div class="roster">
-      <div class="row heading"><h2>Meet the pets</h2><span class="small" id="batch-label"></span></div>
+      <div class="row heading"><h2 data-i18n="pets"></h2><span class="small" id="batch-label"></span></div>
       <div id="pets"></div>
-      <details id="explain"><summary>How the shelter sets this cap and ranks pets</summary>
-        <p id="math"></p><p>Remaining = max(0, B - S). Only verified costs and confirmed net funds set the cap. <span id="pooled">Gifts are pooled.</span> Estimated waiting risk helps staff prioritize care and never sets a ringgit amount.</p>
-        <p><strong>M1’s 31-day batch-MAE gate was not passed.</strong> TV2_pix -3.81% [-2.50%, +8.38%] vs M2. The error fell 3.81%. The 95% interval for improvement crosses zero and the threshold was 5% with a positive lower bound.</p>
-<p>Option B uses pure tabular core (32.6 KB) for within-shelter priority. At a 30% budget, it covered 57.42% of 100-day cases vs 46.21% for M2. Optional pure-pixel KD_pix (102.3 KB) brings the pair to 134.9 KB. The on-demand dual_pix bundle (500.0 KB including KD_pix) adds the TV3_pix 100-day warning. Everything runs in your browser without an external runtime.</p><p>Sterilization, vaccination and deworming are intake records only. The adjusted sterilization association of +0.243 adoption-speed categories [ +0.150, +0.340 ] may reflect reverse confounding. Animals waiting longer may have more time to receive care. No causal effect or medical advice is implied.</p><label class="switch"><input type="checkbox" class="dual"> Load 100-day warning · TV3_pix</label>
+      <details id="explain"><summary data-i18n="explain"></summary>
+        <p id="math"></p><p><span data-i18n="formula"></span> <span data-i18n="priorityOnly"></span></p>
+        <p><strong data-i18n="gate"></strong> <span data-i18n="interval"></span></p>
+<p data-i18n="option"></p><p data-i18n="medical"></p><label class="switch"><input type="checkbox" class="dual"> <span data-i18n="dual"></span></label>
       </details>
-      <details class="story" hidden id="story"><summary>Meet a long-stay match via your pet’s photo <span>Free · Optional</span></summary>
-        <p>Upload your pet’s photo to meet an overlooked animal in this batch. We compare 772 visual features by cosine similarity within the top 30% by risk, including ties. Visual-only matching missed more long stays. Your gift always supports the whole batch.</p>
+      <details class="story" hidden id="story"><summary><span data-i18n="story"></span> <span data-i18n="optional"></span></summary>
+        <p data-i18n="matchInfo"></p>
         <div id="owner"></div>
-        <div class="actions"><button id="try">Try an illustration</button><button class="link" id="skip">Skip photo</button></div>
+        <div class="actions"><button id="try" data-i18n="try"></button><button class="link" id="skip" data-i18n="skip"></button></div>
         <p id="match" role="status"></p>
-        <div id="share" hidden><div id="card-preview"></div><a class="link" id="download" download="carepool.png">Download PNG share card ↓</a></div>
-        <small>Use only your own photo. The card includes that photo or our illustration. No shelter or competition photos are shared.</small>
+        <div id="share" hidden><div id="story-message"></div></div>
+        <small data-i18n="own"></small>
       </details>
     </div>
     <div class="card gift">
-      <div class="row"><span class="small">Remaining cap</span><span class="kicker">Shelter approved</span></div>
+      <div class="row"><span class="small" data-i18n="remaining"></span><span class="kicker" data-i18n="approved"></span></div>
       <div class="amount" id="remaining">—</div>
-      <progress id="bar" aria-label="Share of costs covered"></progress>
+      <progress id="bar" data-label="progress"></progress>
       <div class="row meter"><span id="covered"></span><span id="goal"></span></div>
       <small id="ref" hidden></small>
       <form id="gift">
-        <label class="small" for="gross">Your gift</label><small class="rate">Fee · 3% + RM 1.00</small>
-        <div class="choices"><button type="button" data-amount="10">RM 10</button><button type="button" data-amount="20">RM 20</button><button type="button" data-amount="30">RM 30</button><button type="button" disabled id="fill">Fill gap</button></div>
-        <div class="cash"><span>RM</span><input id="gross" inputmode="decimal" required value="20" type="number" step="0.01" min="1.04" max="11000000"></div>
+        <label class="small" for="gross" data-i18n="gift"></label><div class="rails" role="group" data-label="rail">
+          <button type="button" data-rail="duitnow" aria-pressed="true">DuitNow QR</button>
+          <button type="button" data-rail="card" aria-pressed="false" data-i18n="card"></button>
+        </div>
+        <div class="choices"><button type="button" data-amount="10">RM 10</button><button type="button" data-amount="20">RM 20</button><button type="button" data-amount="30">RM 30</button><button type="button" disabled id="fill" data-i18n="fill"></button></div>
+        <div class="cash"><span>RM</span><input id="gross" inputmode="decimal" required value="20" type="number" step="0.01" min="1" max="11000000"></div>
         <div class="row note"><span id="fees"></span><span id="net"></span></div>
-        <button class="primary" id="give" disabled>Simulate gift <span>→</span></button>
-        <div id="hint">No charge. No card details required.</div>
+        <div class="rail-strip" role="group" data-label="compare">
+          <div><b>DuitNow QR</b><b>FPX</b><b data-i18n="cardName"></b></div>
+          <div aria-live="polite"><span id="qr-net"></span><span data-i18n="quote"></span><span id="card-net"></span></div>
+          <div><small data-i18n="mdr"></small><small data-i18n="fpxNote"></small><small data-i18n="cardNote"></small></div>
+        </div>
+        <button class="primary" id="give" disabled></button>
+        <div id="hint" data-i18n="hint"></div>
+        <div id="qr" hidden><div id="matrix"></div><div><b>Willow House Rescue · Selangor</b><small id="batch-code"></small><span id="equal"></span></div><small data-i18n="qrCaption"></small></div>
       </form>
 
-      <div id="thanks" hidden aria-live="polite"><h2>Simulated receipt</h2><p id="receipt"></p>
+      <div id="thanks" hidden aria-live="polite"><h2 data-i18n="thanks"></h2><strong id="receipt-ref"></strong><p id="receipt"></p><small id="receipt-tax"></small>
         <form id="quiz" hidden>
-          <fieldset><legend>Who sets the public funding cap?</legend>
-            <label><input type="radio" required name="q1" value="shelter"> Shelter verified costs · max(0, B - S)</label>
-            <label><input type="radio" name="q1" value="model"> AI risk model</label>
-            <label><input type="radio" name="q1" value="donors"> Donor votes</label>
+          <fieldset><legend data-i18n="q1"></legend>
+            <label><input type="radio" required name="q1" value="shelter"> <span data-i18n="answer1"></span></label>
+            <label><input type="radio" name="q1" value="model"> <span data-i18n="ai"></span></label>
+            <label><input type="radio" name="q1" value="donors"> <span data-i18n="votes"></span></label>
           </fieldset>
-          <fieldset><legend>Does uploading a pet photo redirect your donation?</legend>
-            <label><input type="radio" required name="q2" value="same_pool"> No, funds stay in the same approved batch</label>
-            <label><input type="radio" name="q2" value="matched_pet"> Yes, routes money to the matched pet</label>
-            <label><input type="radio" name="q2" value="unsure"> Not sure</label>
+          <fieldset><legend data-i18n="q2"></legend>
+            <label><input type="radio" required name="q2" value="same_pool"> <span data-i18n="answer2"></span></label>
+            <label><input type="radio" name="q2" value="matched_pet"> <span data-i18n="redirect"></span></label>
+            <label><input type="radio" name="q2" value="unsure"> <span data-i18n="unsure"></span></label>
           </fieldset>
-          <button class="secondary">Save answers</button>
+          <button class="secondary" data-i18n="save"></button>
         </form>
-        <p id="quiz-done" hidden>Thank you. Your answers were saved.</p>
-        <label>Anonymous relay link<input id="relay" readonly></label>
-        <div class="row"><button class="link" id="copy">Copy link</button><b id="supporters"></b></div>
-        <p class="muted">Only settled, un-refunded unique supporters count · Clicks/shares/uploads = RM 0. This simulation uses a browser token as a payer proxy and excludes self-referrals.</p><div class="row"><a class="link" href="#ledger">View ledger →</a><button class="link" id="again">Back to giving</button></div>
+        <p id="quiz-done" hidden data-i18n="saved"></p>
+        <div id="receipt-message"></div>
+        <label><span data-i18n="link"></span><input id="relay" readonly></label>
+        <div class="row"><button class="link" id="copy" data-i18n="copy"></button><b id="supporters"></b></div>
+        <p class="muted" data-i18n="proxy"></p><div class="row"><a class="link" href="#ledger" data-i18n="viewLedger"></a><button class="link" id="again" data-i18n="again"></button></div>
       </div>
     </div>
   </div>
 </section>
 <section id="shelter" hidden>
-  <div class="intro"><div class="kicker">Willow House Rescue · Intake</div><h1>Shelter workbench</h1>
-    <p>Review a draft, then lock one shared fund. Published batches stay in the ledger.</p></div>
-  <div class="row heading"><h2>Intake queue</h2><div class="actions"><button id="add">Add animal</button><button id="preset">Load 8 examples</button><button id="blank">Empty draft</button></div></div>
-  <details id="import"><summary>Import batch CSV</summary>
-    <p>Required fields are Name, Type (1 dog or 2 cat), Age in months, MaturitySize (1–4) and Quantity. For medical records use 1 yes, 2 no, 3 unknown. Split multi-pet rows manually. Use fictional records only.</p>
-    <div class="actions"><input type="file" accept=".csv,text/csv" id="csv" aria-label="Import CSV"><a id="sample" download="willow-house.csv" class="link">Sample CSV ↓</a></div>
-    <p id="import-status" role="status">Valid single animals will be added to the draft.</p>
+  <div class="intro"><div class="kicker" data-i18n="intake"></div><h1 data-i18n="shelter"></h1>
+    <p data-i18n="draft"></p></div>
+  <div class="row heading"><h2 data-i18n="queue"></h2><div class="actions"><button id="add" data-i18n="add"></button><button id="preset" data-i18n="preset"></button><button id="blank" data-i18n="blank"></button></div></div>
+  <details id="import"><summary data-i18n="csv"></summary>
+    <p data-i18n="required"></p>
+    <div class="actions"><label class="csv-file"><span data-i18n="csv"></span><input type="file" accept=".csv,text/csv" id="csv" data-label="csv"></label><a id="sample" download="willow-house.csv" class="link" data-i18n="sample"></a></div>
+    <p id="import-status" role="status" data-i18n="valid"></p>
   </details>
-  <div class="row heading engine"><div><b>core + KD_pix · 134.9 KB</b><small id="runtime"></small></div><label class="switch"><input type="checkbox" class="dual"> Load 100-day warning · TV3_pix</label></div>
+  <div class="row heading engine"><div><b>core + KD_pix · 134.9 KB</b><small id="runtime"></small></div><label class="switch"><input type="checkbox" class="dual"> <span data-i18n="dual"></span></label></div>
   <div class="grid work"><div><p id="priority" class="muted"></p><div id="queue"></div></div>
-    <div class="card" id="intake"><div class="row heading"><h2 id="current">Quick entry</h2><button class="link" id="remove">Remove</button></div>
+    <div class="card" id="intake"><div class="row heading"><h2 id="current" data-i18n="quick"></h2><button class="link" id="remove" data-i18n="remove"></button></div>
       <form id="profile" class="inputs"></form>
-      <div class="actions"><button id="commit" form="profile">Add to draft</button><button id="cancel" class="link">Cancel</button></div>
-      <small>Medical fields are record states only.</small>
-      <h3>Optional photo review</h3><div id="intake-photo"></div><div id="intake-preview"></div>
-      <div class="row"><label class="switch"><input id="keep" type="checkbox" checked> Keep original photo</label><button class="link" id="clear-photo">Clear</button></div>
+      <div class="actions"><button id="commit" form="profile" data-i18n="commit"></button><button id="cancel" class="link" data-i18n="cancel"></button></div>
+      <small data-i18n="records"></small>
+      <h3 data-i18n="review"></h3><div id="intake-photo"></div><div id="intake-preview"></div>
+      <div class="row"><label class="switch"><input id="keep" type="checkbox" checked> <span data-i18n="keep"></span></label><button class="link" id="clear-photo" data-i18n="clear"></button></div>
       <div id="analysis"></div>
     </div>
   </div>
-  <div class="panel" id="publish-panel"><h2>Lock the care fund</h2>
-    <p class="muted">Use fictional entries only. Approved profiles and terms go to the simulation ledger. Photos and notes stay in this tab until reload. Uncheck Keep original photo to leave it out of local matching. You can publish without photos.</p>
+  <div class="panel" id="publish-panel"><h2 data-i18n="lock"></h2>
+    <p class="muted" data-i18n="fictional"></p>
     <form id="publish"><div class="inputs">
-      <label class="wide">Care purpose<input required id="care" maxlength="180" value="Food and daily care for the next month"></label>
-      <label>Verified cost cap B (RM)<input required type="number" step=".01" min="0" max="10000000" id="cap"></label>
-      <label>Confirmed net received S (RM)<input required type="number" step=".01" min="0" max="10000000" id="opening"></label>
-    </div><div class="row lock"><div><small>Frozen remaining cap · max(0, B - S)</small><h2 id="preview"></h2></div><button class="primary">Lock cap &amp; publish to Care fund</button></div></form>
+      <label class="wide"><span data-i18n="purpose"></span><input required id="care" maxlength="180" value="Food and daily care for the next month"></label>
+      <label><span data-i18n="cap"></span><input required type="number" step=".01" min="0" max="10000000" id="cap"></label>
+      <label><span data-i18n="opening"></span><input required type="number" step=".01" min="0" max="10000000" id="opening"></label>
+      <label class="wide"><span data-i18n="taxLabel"></span><input id="taxref" type="text" autocomplete="off" maxlength="48" value=""></label>
+    </div><div class="row lock"><div><small data-i18n="frozen"></small><h2 id="preview"></h2></div><button class="primary" data-i18n="publish"></button></div></form>
   </div>
 </section>
 <section id="sandbox" hidden>
-  <div class="intro"><div class="kicker">Local verification · PetFinder.my</div><h1>Judge sandbox</h1><p>Try a profile, replay the historical results or audit a simulated settlement.</p></div>
-  <div class="actions jumps"><a href="#sandbox" class="link">Inference</a><a href="#replay" class="link">Budget replay</a><a href="#evidence" class="link">Evidence</a><a href="#callbacks" class="link">Callbacks</a><a href="#costs" class="link">Operating costs</a></div>
-  <div class="panel"><div class="row heading"><h2>Photo &amp; profile tester</h2><label class="switch"><input type="checkbox" class="dual"> Load 100-day warning · TV3_pix</label></div>
+  <div class="intro"><div class="kicker" data-i18n="verification"></div><h1 data-i18n="sandbox"></h1><p data-i18n="audit"></p></div>
+  <div class="actions jumps"><a href="#sandbox" class="link" data-i18n="inference"></a><a href="#replay" class="link" data-i18n="replay"></a><a href="#evidence" class="link" data-i18n="evidence"></a><a href="#callbacks" class="link" data-i18n="callbacks"></a><a href="#costs" class="link" data-i18n="costs"></a></div>
+  <div class="panel"><div class="row heading"><h2 data-i18n="tester"></h2><label class="switch"><input type="checkbox" class="dual"> <span data-i18n="dual"></span></label></div>
     <div class="grid work"><div><form id="test-form" class="inputs"></form>
       <div id="test-photo"></div>
-      <div class="actions" id="fixtures"><button data-kind="clean">Clean portrait</button><button data-kind="blur">Heavy blur</button><button data-kind="split">Split collage</button><button data-kind="info">Text banner</button><button data-kind="corrupt">Corrupt blob</button><button data-kind="none">No photo</button></div>
+      <div class="actions" id="fixtures"><button data-kind="clean" data-i18n="clean"></button><button data-kind="blur" data-i18n="blur"></button><button data-kind="split" data-i18n="split"></button><button data-kind="info" data-i18n="info"></button><button data-kind="corrupt" data-i18n="corrupt"></button><button data-kind="none" data-i18n="none"></button></div>
     </div><div class="card"><div id="test-preview"></div><div id="comparison" aria-live="polite"></div></div></div>
   </div>
-  <div class="panel" id="replay-panel"><div class="row heading"><h2>Within-shelter budget replay</h2><div class="actions">
-    <select id="population" aria-label="Holdout group"><option value="full">Full · 75 shelters</option><option value="filtered">Deduped · 72 shelters</option></select>
-    <select id="budget" aria-label="Budget"><option value="30">30% budget</option><option value="20">20% budget</option></select></div></div>
+  <div class="panel" id="replay-panel"><div class="row heading"><h2 data-i18n="history"></h2><div class="actions">
+    <select id="population" data-label="population"><option value="full" data-i18n="full"></option><option value="filtered" data-i18n="filtered"></option></select>
+    <select id="budget" data-label="budget"><option value="30" data-i18n="thirty"></option><option value="20" data-i18n="twenty"></option></select></div></div>
     <p id="scope" class="muted"></p>
-    <h3>core compared with M2 · paired 95% intervals</h3>
+    <h3 data-i18n="paired"></h3>
     <div id="gain" class="strip"></div>
-    <h3>All policies · paired intervals relative to core</h3>
+    <h3 data-i18n="policies"></h3>
     <div id="allocation" class="scroll"></div>
-    <p class="muted">Paired 95% intervals show each row minus core, in percentage points for coverage and proxy days per RM 1,000 for need. Resampling used 10,000 draws by rescuer. Popular favors younger pets, then single breeds. Uniform splits evenly.</p>
-    <p class="muted">Historical care-day proxy [0, 4, 19, 60.5, 100] at RM 40 per slot measures historical need associated with selected profiles. It does not represent purchased days, additional care or real incremental revenue.</p>
+    <p class="muted" data-i18n="intervals"></p>
+    <p class="muted" data-i18n="caveat"></p>
   </div>
-  <div class="panel" id="evidence-panel"><h2>What the evidence supports</h2>
-    <div class="findings" id="findings"></div>
-    <div class="prose"><p><strong>M1’s 31-day batch-MAE gate was not passed.</strong> TV2_pix -3.81% [-2.50%, +8.38%] vs M2. The error fell 3.81%. The 95% interval for improvement crosses zero and the threshold was 5% with a positive lower bound.</p>
-<p>Option B uses pure tabular core (32.6 KB) for within-shelter priority. At a 30% budget, it covered 57.42% of 100-day cases vs 46.21% for M2. Optional pure-pixel KD_pix (102.3 KB) brings the pair to 134.9 KB. The on-demand dual_pix bundle (500.0 KB including KD_pix) adds the TV3_pix 100-day warning. Everything runs in your browser without an external runtime.</p></div>
+  <div class="panel" id="evidence-panel"><h2 data-i18n="support"></h2>
+    <div class="findings" id="findings"></div><p class="muted" id="auc"></p>
+    <div class="prose"><p><strong data-i18n="gate"></strong> <span data-i18n="interval"></span></p>
+<p data-i18n="option"></p></div>
   </div>
-  <div class="panel" id="callbacks-panel"><h2>Settlement checks</h2><p class="muted">Use a separate simulated batch with an RM 20 cap. No money changes hands.</p>
-    <div class="actions" id="steps"><button data-step="pay">Simulate RM 20</button><button data-step="repeat">Replay callback</button><button data-step="refund">Full refund</button><button data-step="tamper">Tamper with gross</button><button data-step="over">Exceed cap</button><button data-step="all">Run all checks</button></div>
-    <pre id="log" role="log">Ready for a simulated gift.</pre>
+  <div class="panel" id="callbacks-panel"><h2 data-i18n="checks"></h2><p class="muted" data-i18n="separate"></p>
+    <div class="actions" id="steps"><button data-step="pay" data-i18n="pay"></button><button data-step="repeat" data-i18n="repeat"></button><button data-step="refund" data-i18n="refund"></button><button data-step="tamper" data-i18n="tamper"></button><button data-step="over" data-i18n="over"></button><button data-step="all" data-i18n="all"></button></div>
+    <pre id="log" role="log" data-i18n="ready"></pre>
   </div>
-  <div id="costs-panel" class="panel"><div class="kicker">Monthly scenario · 1,000 active users</div><h2>Operating costs</h2>
-  <form id="scenario" class="inputs"><label>Successful gifts<input id="count" min="0" max="1000" step="1" type="number" required value="10"></label><label>Gross per gift (RM)<input id="value" type="number" required min="5" max="10000" step=".01" value="20"></label><label>Refund reserve (%)<input id="reserve" type="number" required min="0" max="100" value="2" step=".1"></label><button type="button" class="secondary" id="zero">Zero gifts</button></form>
+  <div id="costs-panel" class="panel"><div class="kicker" data-i18n="monthly"></div><h2 data-i18n="costs"></h2>
+  <form id="scenario" class="inputs"><label><span data-i18n="gifts"></span><input id="count" min="0" max="1000" step="1" type="number" required value="10"></label><label><span data-i18n="gross"></span><input id="value" type="number" required min="5" max="10000" step=".01" value="20"></label><label><span data-i18n="reserve"></span><input id="reserve" type="number" required min="0" max="100" value="2" step=".1"></label><button type="button" class="secondary" id="zero" data-i18n="zero"></button></form>
   <div id="costtable"></div>
-  <p class="muted">Illustrative Malaysia online fee · 3% + RM 1 per successful charge. Four payments split one gift into four smaller charges. A single direct gift costs exactly the same as a pooled gift. No conversion lift is assumed.</p>
+  <p class="muted" data-i18n="assumptions"></p>
 
-    <div class="findings"><div><h3>Zero-donation book</h3><p>0 gifts → RM 0 revenue, RM 0 inference/hosting burn within free limits. Browser inference has no API cost. Platform income stays RM 0.</p></div>
-      <div><h3>Free-tier exhaustion</h3><p>Halt writes at the limit for RM 0 overage. A hypothetical paid floor of $5/month at RM 4.50/USD costs RM 22.50 even with no gifts.</p><p id="floor"></p></div></div>
+  <h3 data-i18n="sensitivity"></h3>
+  <small data-i18n="illustrative"></small>
+  <div id="sensitivity"></div>
+  <small data-i18n="beforeReserve"></small>
+    <div class="findings"><div><h3 data-i18n="noGift"></h3><p data-i18n="income"></p></div>
+      <div><h3 data-i18n="exhaustion"></h3><p data-i18n="halt"></p><p id="floor"></p></div></div>
     <div id="bandwidth" class="scroll"></div>
-    <p class="muted">Model-only cold transfers, uncompressed. Scenarios assume three dynamic requests per user. No automatic paid fallback, measured traffic or assumed conversion lift. Excludes staff time, marketing, disputes, taxes and bank charges.</p>
+    <p class="muted" data-i18n="bandwidth"></p>
   </div>
 </section>
 <section id="ledger" hidden>
-  <div class="intro"><div class="kicker">Willow House Rescue · Simulation</div><h1>Gift ledger</h1><p>Each order can credit the fund once. Replay a callback to check the balance.</p></div>
-  <div class="row tools"><select id="batches" aria-label="Choose saved batch"></select><button class="link" id="refresh">Refresh ↻</button></div>
+  <div class="intro"><div class="kicker" data-i18n="simulation"></div><h1 data-i18n="ledgerTitle"></h1><p data-i18n="once"></p></div>
+  <div class="row tools"><select id="batches" data-label="batchSelect"></select><button class="link" id="export-csv" data-i18n="exportCSV" disabled></button><button class="link" id="refresh" data-i18n="refresh"></button></div>
   <div id="balances" class="strip"></div><div id="entries"></div>
-  <p class="muted">Refunding reverses the net credit. We show the original fee separately as a cost to the shelter. No money changes hands.</p>
+  <p class="muted" data-i18n="reversal"></p>
 
-  <h2>Anonymous relay attribution</h2><p class="muted">Only settled, un-refunded unique supporters count · Clicks/shares/uploads = RM 0. This simulation uses a browser token as a payer proxy and excludes self-referrals.</p><div id="attribution" class="scroll"></div>
-  <button class="secondary" id="reset">Start fresh demo</button>
+  <section class="card" id="one-pager" hidden>
+    <h2 data-i18n="monthlyTitle"></h2>
+    <small data-i18n="localOnly"></small>
+    <div class="report-layout">
+      <div class="inputs" id="report-fields">
+        <label class="wide"><span data-i18n="taxLabel"></span><input id="report-taxref" name="taxRef" maxlength="48" autocomplete="off" value=""></label>
+        <label><span data-i18n="medicalSpend"></span> (RM)<input name="medical" type="number" min="0" max="10000000" step=".01" required value="0.00"></label>
+        <label><span data-i18n="foodSpend"></span> (RM)<input name="food" type="number" min="0" max="10000000" step=".01" required value="0.00"></label>
+        <label class="wide"><span data-i18n="careSpend"></span> (RM)<input name="care" type="number" min="0" max="10000000" step=".01" required value="0.00"></label>
+        <label><span data-i18n="adopted"></span><input name="adopted" type="number" min="0" step="1" required value="0"></label>
+        <label><span data-i18n="waitingCount"></span><input name="waiting" type="number" min="0" step="1" required></label>
+      </div>
+      <div>
+        <div id="report-preview" aria-live="polite"></div>
+        <div class="share-actions" id="report-actions">
+          <a class="link" id="report-share" target="_blank" rel="noopener noreferrer" data-i18n="shareReport"></a>
+          <button class="link" id="report-copy" data-i18n="copyReport"></button>
+          <button class="link" id="report-png" data-i18n="downloadReport"></button>
+        </div>
+      </div>
+    </div>
+  </section>
+  <h2 data-i18n="attribution"></h2><p class="muted" data-i18n="anti"></p><p class="muted" data-i18n="proxy"></p><div id="attribution" class="scroll"></div>
+  <button class="secondary" id="reset" data-i18n="reset"></button>
 </section>
 </main>
-<footer class="wrap row"><span>Carepool &nbsp; / &nbsp; Willow House Rescue · Fictional shelter</span><span>Simulated payments · Data credit · PetFinder.my</span></footer>
+<footer class="wrap row"><span data-i18n="fictionalShelter"></span><span data-i18n="credit"></span></footer>
 </body></html>

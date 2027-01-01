@@ -14,13 +14,16 @@ CREATE TABLE IF NOT EXISTS ledger_events (
   batch_id TEXT NOT NULL REFERENCES batches(id),
   order_id TEXT NOT NULL,
   kind TEXT NOT NULL CHECK(kind IN ('donate', 'refund')),
+  rail TEXT NOT NULL DEFAULT 'card' CHECK(rail IN ('card','duitnow')),
+  date_utc TEXT,
   gross INTEGER NOT NULL,
   fee INTEGER NOT NULL,
   net INTEGER NOT NULL,
   relay TEXT,
   payer TEXT,
   outcome TEXT NOT NULL CHECK(outcome IN ('applied','duplicate','full','conflict','missing')),
-  CHECK((kind='donate' AND gross=fee+net AND net>0 AND fee>=100)
+  CHECK((kind='donate' AND gross=fee+net AND net>0 AND
+         ((rail='card' AND fee>=100) OR (rail='duitnow' AND fee=0 AND gross>=100)))
      OR (kind='refund' AND gross=0 AND fee=0 AND net=0))
 ) STRICT;
 

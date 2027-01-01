@@ -13,11 +13,24 @@ export function openDB(filename) {
     db.exec(schema);
     for (const [table,columns] of [
       ['batches',{purpose:"TEXT NOT NULL DEFAULT ''",roster:"TEXT NOT NULL DEFAULT '[]'"}],
-      ['ledger_events',{relay:'TEXT',payer:'TEXT'}]
+      ['ledger_events',{relay:'TEXT',payer:'TEXT',date_utc:'TEXT'}]
     ]) {
       const existing=db.prepare('PRAGMA table_info('+table+')').all();
       for(const [key,type] of Object.entries(columns))
         if(!existing.some(c=>c.name===key)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${key} ${type}`);
+    }
+    // SQLite cannot relax the old fee CHECK with ADD COLUMN. Rebuild under
+    // the same writer lock, preserving declined events and sequence numbers.
+    if (!db.prepare('PRAGMA table_info(ledger_events)').all().some(c=>c.name==='rail')) {
+      db.exec(`DROP VIEW IF EXISTS receipts;
+        ALTER TABLE ledger_events RENAME TO events_v1;
+        DROP INDEX IF EXISTS one_applied;
+        DROP INDEX IF EXISTS order_history;
+        DROP INDEX IF EXISTS batch_history;`);
+      db.exec(schema);
+      const columns='seq,event_id,batch_id,order_id,kind,gross,fee,net,relay,payer,date_utc,outcome';
+      db.exec(`INSERT INTO ledger_events(${columns}) SELECT ${columns} FROM events_v1;
+        DROP TABLE events_v1;`);
     }
     db.exec('COMMIT');
     return {

@@ -5,12 +5,15 @@ export const securityHeaders={
   'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'
 };
 export const modelCache='public, max-age=31536000, immutable';
+export const publicFiles=new Set(['index.html','style.css','client.mjs','intake.mjs','photos.mjs','engine.mjs',
+  'i18n.mjs','duitnow.mjs','share.mjs','reconcile.mjs','study.mjs','sandbox.mjs','shelter.mjs','evidence.json','milo.svg','luna.svg','pip.svg','manis.svg']);
 const available='COALESCE((SELECT writes FROM daily_writes WHERE day=?),0) < ?';
 // A single INSERT ... SELECT serializes the balance check and the decision.
 // Separate idempotency keys: unique event IDs, one applied action per order/kind.
 const record = `
-INSERT INTO ledger_events(event_id,batch_id,order_id,kind,gross,fee,net,relay,payer,outcome)
+INSERT INTO ledger_events(event_id,batch_id,order_id,kind,gross,fee,net,relay,payer,rail,date_utc,outcome)
 SELECT i.event_id,b.id,i.order_id,i.kind,i.gross,i.fee,i.net,i.relay,i.payer,
+  CASE WHEN i.kind='refund' THEN COALESCE(d.rail,'card') ELSE i.rail END, date('now'),
   CASE
     WHEN d.batch_id <> b.id THEN 'conflict'
     WHEN i.kind='refund' AND d.outcome IS NOT 'applied' THEN 'missing'
@@ -19,7 +22,7 @@ SELECT i.event_id,b.id,i.order_id,i.kind,i.gross,i.fee,i.net,i.relay,i.payer,
         AND r.kind='refund' AND r.outcome='applied'
     ) THEN 'duplicate' ELSE 'applied' END
     WHEN d.seq IS NOT NULL AND (d.gross<>i.gross OR d.relay IS NOT i.relay
-      OR d.payer IS NOT i.payer) THEN 'conflict'
+      OR d.rail IS NOT i.rail OR d.payer IS NOT i.payer) THEN 'conflict'
     WHEN d.outcome='applied' THEN 'duplicate'
     WHEN d.outcome='full' OR i.net > b.target - b.opening - COALESCE((
       SELECT SUM(net) FROM receipts WHERE batch_id=b.id AND refunded=0
@@ -27,7 +30,7 @@ SELECT i.event_id,b.id,i.order_id,i.kind,i.gross,i.fee,i.net,i.relay,i.payer,
     ELSE 'applied'
   END
 FROM (SELECT ? AS event_id, ? AS batch_id, ? AS order_id, ? AS kind,
-             ? AS gross, ? AS fee, ? AS net, ? AS relay, ? AS payer) i
+             ? AS gross, ? AS fee, ? AS net, ? AS relay, ? AS payer, ? AS rail) i
 JOIN batches b ON b.id=i.batch_id
 LEFT JOIN ledger_events d ON d.seq=(
   SELECT seq FROM ledger_events WHERE order_id=i.order_id AND kind='donate'
@@ -41,11 +44,11 @@ const error = (message,status=400) => json({error:message},status);
 const uuid = x => typeof x==='string' && /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(x);
 const amount = x => Number.isSafeInteger(x) && x>=0;
 
-async function snapshot(db,id,duplicate=false,initial=null) {
+async function snapshot(db,id,duplicate=false,initial=null,dates=false) {
   // Read the totals and entries from one consistent snapshot.
   const {results} = await db.prepare(`
     SELECT b.target,b.opening,b.purpose,b.roster,r.order_id,r.event_id,r.gross,r.fee,r.net,r.refunded,
-           d.relay,d.payer
+           d.relay,d.payer,d.rail,d.date_utc
       FROM batches b LEFT JOIN receipts r ON r.batch_id=b.id
       LEFT JOIN ledger_events d ON d.seq=r.seq
      WHERE b.id=? ORDER BY r.seq
@@ -57,6 +60,8 @@ async function snapshot(db,id,duplicate=false,initial=null) {
     return error('Batch terms are locked',409);
   const entries = results.filter(r=>r.order_id).map(r=>({
     order:r.order_id,event:r.event_id,gross:r.gross,fee:r.fee,net:r.net,refunded:!!r.refunded,
+    ...(dates?{dateUTC:r.date_utc}:{}),
+    ...(r.rail==='duitnow'?{rail:'duitnow'}:{}),
     ...(r.relay?{relay:r.relay}:{})
   }));
   const settled = entries.reduce((s,r)=>s+(r.refunded?0:r.net),opening);
@@ -134,21 +139,22 @@ async function study(db,budget,body){
 }
 
 async function dispatch(request,env) {
-  const {pathname,origin} = new URL(request.url);
+  const {pathname,origin,searchParams} = new URL(request.url);
+  const dates=searchParams.get('dates')==='1';
   if(!pathname.startsWith('/api/')){
-    if(!env.ASSETS)return error('Not found',404);
+    const model=/^\/models\/(?:base|base100|core|high_pix|KD_pix|M2|dual_pix)\.mjs$/.test(pathname);
+    if(!env.ASSETS||(!model&&pathname!=='/'&&!publicFiles.has(pathname.slice(1))))return error('Not found',404);
     const asset=await env.ASSETS.fetch(request);
     const headers=new Headers(asset.headers);
     for(const [name,value] of Object.entries(securityHeaders))headers.set(name,value);
-    const model=asset.ok&&/^\/models\/[\w]+\.mjs$/.test(pathname);
     headers.set('Cache-Control',model?modelCache:'no-store');
-    if(model)headers.set('Content-Type','text/javascript; charset=utf-8');
+    if(asset.ok&&pathname.endsWith('.mjs'))headers.set('Content-Type','text/javascript; charset=utf-8');
     return new Response(asset.body,{status:asset.status,statusText:asset.statusText,headers});
   }
   const db=env.DB,budget=quota(db,env.DAILY_WRITE_LIMIT);
   const route = /^\/api\/batches\/([^/]+)$/.exec(pathname);
   if (request.method==='GET' && route)
-    return uuid(route[1]) ? snapshot(db,route[1].toLowerCase()) : error('Invalid batch ID');
+    return uuid(route[1]) ? snapshot(db,route[1].toLowerCase(),false,null,dates) : error('Invalid batch ID');
   if(request.method==='GET'&&pathname==='/api/health')return json(await budget.health());
   if(request.method==='GET'&&pathname==='/api/study/assignment'){
     // Only return an arm. No identifier is sent or written before consent.
@@ -186,7 +192,7 @@ async function dispatch(request,env) {
       SELECT ?,?,?,?,? WHERE ${available} ON CONFLICT(id) DO NOTHING`,
       id,body.target,body.opening,purpose,encoded);
     if(changes===null)return capped();
-    return snapshot(db,id,changes===0,{...body,purpose,roster:encoded});
+    return snapshot(db,id,changes===0,{...body,purpose,roster:encoded},dates);
   }
 
   if (!uuid(body.event) || !uuid(body.order)) return error('Invalid event or order ID');
@@ -195,9 +201,19 @@ async function dispatch(request,env) {
   if (refund && 'gross' in body) return error('Full refunds only');
   const gross=refund?0:body.gross;
   if (!amount(gross)) return error('Use non-negative integer sen');
-  const fee=refund?0:charge(gross);
+  const {rail='card'}=body;
+  if (!['card','duitnow'].includes(rail)) return error('Invalid payment rail');
+  if (!refund && rail==='duitnow' && gross<100) return error('DuitNow minimum is RM 1.00');
+  const fee=refund||rail==='duitnow'?0:charge(gross);
   const net=gross-fee;
-  if (!refund && net<=0) return error('Donation does not cover fees');
+  if (!refund && net<=0) {
+    // A valid RM 1.00–1.03 QR gift is below the card minimum. Detect a
+    // changed rail even when the card payload cannot be inserted.
+    const previous=await db.prepare("SELECT rail FROM ledger_events WHERE order_id=? AND kind='donate' ORDER BY seq LIMIT 1")
+      .bind(order).first();
+    if(previous && previous.rail!==rail)return error('Order details do not match',409);
+    return error('Donation does not cover fees');
+  }
 
   let {relay=null,payer=null}=body;
   if('relay' in body && (refund||!validRelay(relay))) return error('Invalid relay');
@@ -211,18 +227,18 @@ async function dispatch(request,env) {
     if(!original) return error('Replay details do not match',409);
     ({relay,payer}=original);
   }
-  const changes=await budget.write(record,event,id,order,kind,gross,fee,net,relay,payer);
+  const changes=await budget.write(record,event,id,order,kind,gross,fee,net,relay,payer,rail);
   if(changes===null)return capped();
-  const row=await db.prepare('SELECT batch_id,order_id,kind,gross,outcome,relay,payer FROM ledger_events WHERE event_id=?')
+  const row=await db.prepare('SELECT batch_id,order_id,kind,gross,outcome,relay,payer,rail FROM ledger_events WHERE event_id=?')
     .bind(event).first();
   if (!row) return error('Batch not found',409);
   if (row.batch_id!==id || row.order_id!==order || row.kind!==kind || row.gross!==gross ||
-      row.relay!==relay || row.payer!==payer)
+      (!refund && row.rail!==rail) || row.relay!==relay || row.payer!==payer)
     return error('Event ID already used',409);
   if (row.outcome==='conflict') return error('Order details do not match',409);
   if (row.outcome==='missing') return error('No payment to refund',409);
   if (row.outcome==='full') return error('Donation exceeds remaining need',409);
-  return snapshot(db,id,changes===0 || row.outcome==='duplicate');
+  return snapshot(db,id,changes===0 || row.outcome==='duplicate',null,dates);
 }
 
 export default {

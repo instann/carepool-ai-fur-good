@@ -32,7 +32,7 @@ export async function openStudy(url,storage,api,notify){
   const log=async(event,extra)=>{
     if(!state.consented)return false;
     try{await post(event,extra);return true;}
-    catch(e){notify('Study response not saved. '+e.message);return false;}
+    catch(e){notify('studyFailed');return false;}
   };
   async function visit(){
     if(active)await log('view');

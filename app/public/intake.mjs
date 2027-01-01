@@ -99,3 +99,8 @@ export function fillGap(gap){
   while(n-fee(n)>gap)n--;
   return n;
 }
+
+// Sequence is one-based in the immutable receipt order, including refunds.
+export function receiptRef(batchId,seqIndex){
+  return 'CP-'+batchId.slice(0,8).toUpperCase()+'-'+String(seqIndex).padStart(3,'0');
+}

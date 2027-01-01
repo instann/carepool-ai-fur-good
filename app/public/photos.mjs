@@ -1,3 +1,4 @@
+import {t,localize,message} from './i18n.mjs';
 // Inspect raster headers before allocating a decoded bitmap. SVG is first-party only.
 export function scaled(w,h){
   if(!w||!h||w*h>24000000||Math.max(w,h)>8192) throw Error('Choose a smaller image (24 MP, up to 8,192 px per side).');
@@ -71,7 +72,7 @@ export async function fixture(kind){
   }else ctx.drawImage(img,0,0,256,256);
   if(kind==='info'){
     ctx.fillStyle='#192520';ctx.fillRect(0,180,256,76);
-    ctx.fillStyle='#fff';ctx.font='bold 28px sans-serif';ctx.fillText('MEET MILO',40,215);
+    ctx.fillStyle='#fff';ctx.font='bold 28px sans-serif';ctx.fillText(t('sampleTitle'),40,215,205);
     ctx.font='16px sans-serif';ctx.fillText('Willow House Rescue',48,242);
   }
   return frame(c);
@@ -79,18 +80,21 @@ export async function fixture(kind){
 
 // A new selection supersedes a slow decode, including when switching animals.
 export function photoInput(root,onchange){
-  root.innerHTML='<label class="drop" tabindex="0"><span>Choose a photo</span> · drop or paste here<input type="file" accept="image/jpeg,image/png,image/webp" hidden></label><small role="status"></small>';
+  root.innerHTML='<label class="drop" tabindex="0"><span data-i18n="choose"></span> · <span data-i18n="drop"></span><input type="file" accept="image/jpeg,image/png,image/webp" hidden></label><small role="status"></small>';
   const zone=root.firstChild,input=zone.querySelector('input'),msg=root.lastChild;
+  localize(root);
   let serial=0;
   async function select(source){
     const seq=++serial;
-    msg.textContent='Reading locally…';
+    msg.dataset.i18n='reading';msg.textContent=t('reading');
     let photo=null,error='';
     try{photo=await (typeof source==='string'?fixture(source):decode(source));}
     catch(e){error=e.message;}
     if(seq!==serial)return;
-    msg.textContent=error;
-    onchange(photo);
+    delete msg.dataset.i18n;
+    msg.dataset.error=error;
+    msg.textContent=error?message(error):'';
+    onchange(photo,!!photo&&typeof source!=='string');
   }
   zone.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();input.click();}};
   input.onchange=()=>{if(input.files.length)select(input.files[0]);input.value='';};
@@ -103,7 +107,7 @@ export function photoInput(root,onchange){
     if(!item)return;
     e.preventDefault();select(item);
   });
-  return {select,cancel(){serial++;msg.textContent='';}};
+  return {select,cancel(){serial++;delete msg.dataset.i18n;delete msg.dataset.error;msg.textContent='';}};
 }
 export function cosine(a,b){
   let dot=0,aa=0,bb=0;
@@ -111,17 +115,30 @@ export function cosine(a,b){
   return dot/(Math.sqrt(aa*bb)||1);
 }
 // Only the owner's preview (or our synthetic fixture) is accepted here.
-export function shareCard(owner,name){
+export function shareCard(owner,mode,gap,batch,covered,cap,progress){
   const c=canvas(1080,600),ctx=c.getContext('2d');
   ctx.fillStyle='#ffffff';ctx.fillRect(0,0,c.width,c.height);
-  ctx.strokeStyle='#e3e8e5';ctx.lineWidth=3;ctx.strokeRect(24,24,1032,552);
+  ctx.strokeStyle='#e3e8e5';ctx.lineWidth=1;ctx.strokeRect(24,24,1032,552);
   ctx.fillStyle='#14654c';ctx.font='bold 32px sans-serif';ctx.fillText('Carepool   /   Willow House Rescue',76,109);
-  ctx.fillStyle='#192520';ctx.font='72px Georgia';ctx.fillText('Meet '+name,76,271,542);
-  ctx.font='32px Georgia';ctx.fillText('One shared fund for pets still',76,351);
-  ctx.fillText('waiting for a home in Selangor.',76,397);
-  ctx.fillStyle='#626e69';ctx.font='24px sans-serif';ctx.fillText('Local simulation   ·   No real payment',76,521);
+  ctx.fillStyle='#192520';ctx.font='62px Georgia,serif';
+  const width=owner?550:928;
+  ctx.fillText(t('storyTitle'),76,220,width);
+  ctx.font='28px sans-serif';ctx.fillText(t('remaining')+' · '+gap,76,300,width);
+  ctx.font='24px sans-serif';ctx.fillText('Selangor · '+t('batch')+' '+batch,76,354,width);
+  ctx.fillStyle='#14654c';ctx.font='bold 24px sans-serif';
+  ctx.fillText((t('banner').startsWith('SIMULATION')?'':t('banner')+'   /   ')+'SIMULATION ONLY · NO REAL FUNDS',76,530,928);
+  if(!owner){
+    ctx.fillStyle='#e3e8e5';ctx.fillRect(76,398,928,6);
+    ctx.fillStyle='#14654c';ctx.fillRect(76,398,928*progress,6);
+    ctx.font='24px sans-serif';
+    ctx.fillText(t('covered',covered),76,450,448);
+    ctx.textAlign='right';ctx.fillText(t('target',cap),1004,450,448);
+    return c;
+  }
+  ctx.textAlign='center';ctx.font='21px sans-serif';
+  ctx.fillText(t(mode==='uploaded'?'uploadedMode':'illustration'),825,482,382);
   const side=Math.min(owner.width,owner.height);
-  ctx.beginPath();ctx.arc(825,300,176,0,2*Math.PI);ctx.clip();
-  ctx.drawImage(owner,(owner.width-side)/2,(owner.height-side)/2,side,side,649,124,352,352);
+  ctx.beginPath();ctx.arc(825,270,168,0,2*Math.PI);ctx.clip();
+  ctx.drawImage(owner,(owner.width-side)/2,(owner.height-side)/2,side,side,657,102,336,336);
   return c;
 }

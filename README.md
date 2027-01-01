@@ -1,41 +1,32 @@
-# Carepool · Kaggle AI Fur Good
+# Carepool V2 · Kaggle AI Fur Good
 
-[Live demo (Cloudflare Workers + D1)](https://carepool-demo.iiinstanguanqi.workers.dev) · [App guide](app/README.md) · [Reproduction notebook](notebooks/petfinder_carepool_m4_reproducible.ipynb) · [168s Demo Video](https://youtu.be/rpiCZ9Xsd9k)
+[Live demo (Cloudflare Workers + D1)](https://carepool-demo.iiinstanguanqi.workers.dev) · [App guide](app/README.md) · [Reproduction notebook](notebooks/petfinder_carepool_m4_reproducible.ipynb) · [Distillation Pruner Audit](vision_exp/report.md) · [Demo Video](https://youtu.be/rpiCZ9Xsd9k)
 
-Carepool helps a shelter decide which waiting animals to review first. Staff enter verified costs B and confirmed net receipts S. The public cap stays at `max(0, B - S)`. All payments and shelter profiles in this demo are fictional.
+Under a fixed budget covering only **30%** of waiting animals, Carepool's browser-edge ranking reaches **57.4%** of 100-day chronic stays, compared with **14.6%** under popularity selection (**3.9×**) and **30.4%** under uniform selection. Carepool reads PetFinder.my's existing listing fields as-is without schema changes and can be embedded on a rescuer page; either PetFinder.my or the individual shelter operates the pool. All payments, DuitNow QR frames, and shelter profiles in this demo are fictional simulations.
 
-![Carepool showing three illustrated pets and the shelter-approved RM 60 balance](app/preview_M4.png)
+![Carepool V2.1 trilingual Malaysian Care Fund with 3-channel net comparison](app/preview_V2.png)
 
-## Option B and the evidence
+## What is new in V2.1
 
-The original M1 31-day batch-MAE gate **failed**. TV2_pix reduced error by 3.81% versus M2 with a 95% improvement interval of [−2.50%, +8.38%]. The target was 5% with a positive lower bound. Option B uses tabular ranking within shelters and keeps funding decisions with people.
-
-| Frozen historical evaluation | Result |
-|---|---|
-| Single-animal holdout | 2,307 listings in 861 rescuer groups |
-| 30% budget replay, 75 eligible groups | core covered 44.16% of 31-day cases and 57.42% of 100-day cases |
-| M2 coverage of 100-day cases at the same budget | 46.21% |
-| KD_pix photo review, 12-label macro AUC | 0.7694 |
-| Optional TV3_pix 100-day warning, AUC | 0.7776 |
-
-Historical proxy care-days measure past need. They cannot establish purchased days, additional care or revenue. Medical fields show record states only. The adjusted +0.243 sterilization association may reflect reverse confounding.
-
-The browser loads `core` (32.6 KB) and optionally `KD_pix` (102.3 KB), or 134.9 KB combined. The optional `dual_pix` bundle is 500.0 KB including the review dependencies. Photo review is free and staff can choose **Keep original photo**. A visual twin offers a story within the approved priority tier. Matching never routes funds. Only owner photos or illustrations appear on share cards.
+- **Channel-Specific Malaysian Checkout (DuitNow QR / FPX / Card)**: Displays side-by-side net receipts for the same gift—**DuitNow QR** (watermarked non-scannable demo; verified NGO merchants typically zero MDR subject to acquirer confirmation), **FPX** (per acquirer quote), and **Card** (illustrative `3% + RM 1.00`). Pooling's core value is **human-approved spending caps and line-by-line traceable reporting**, not saving card fees.
+- **Month-End Bank Statement Reconciliation CSV**: Every simulated receipt carries a deterministic unique reference (`CP-<batch>-<seq>`). One click exports an RFC-4180, formula-safe CSV (`Date_UTC`, `Reference_No`, `Batch_ID`, `Order_ID`, `Rail`, `Gross_RM`, `Fee_RM`, `Net_RM`, `Status`, optional `LHDN_44_6_Ref`) ready for line-by-line bank reconciliation.
+- **Trilingual Monthly "Where Donations Went" One-Pager**: Auto-aggregates ledger gross/fees/net with shelter-entered category spend (medical, food, sterilization) and pet outcomes into a shareable WhatsApp text preview + `1080×680` PNG card, plus an optional blank-by-default **LHDN 44(6)** approval reference field (never fabricated or assumed).
+- **Trilingual UX & Cultural Sensitivity (`EN` / `Bahasa Malaysia` / `简体中文`)**: Instant header switcher (`?lang=en|bm|zh`), explicit note that Bahasa Malaysia copy awaits native-speaker review, manual species/card-only selector on share cards (cat default, text-only fund summary, manual dog, or donor's own photo — never competition photos), and **0 px horizontal overflow** at 390 px across all 12 view × language states.
+- **Per-1,000-MAU Fundraising vs. Cost Sensitivity**: Live sensitivity table at `0% / 0.5% / 1% / 2%` illustrative conversion (`assumption, not measured`) against RM 0 inference and Cloudflare Free hosting (`DAILY_WRITE_LIMIT = 25,000`).
+- **Frozen Byte-Identical Browser Models**: `core (32.6 KB) + KD_pix (102.3 KB) = 134.9 KB` + lazy-loaded 100-day alert (`500.0 KB`) remain byte-identical with SHA-256 startup verification. Our offline multi-teacher distillation audit (`vision_exp/report.md`) pruned all sub-150 KB candidates that missed the `+0.010` CV gate without touching Adoption holdout.
 
 ## Run locally
 
-Use Node 22.23.5. No package installation or keys are required.
+Requires Node 22. Zero npm runtime dependencies or API keys needed.
 
 ```sh
 node --test app/*.test.mjs
 node app/server.mjs
 ```
 
-Open [the local demo](http://127.0.0.1:8787/). Try an RM 20 gift, inspect the RM 1.60 fee and replay or refund the order under Ledger. Judge sandbox shows historical intervals and costs. [The optional study](http://127.0.0.1:8787/?study=1) compares direct, pooled and pooled-with-photo framing. Use fictional submissions only.
+Open `http://127.0.0.1:8787/` (or `?lang=bm`, `?lang=zh`, `?arm=photo`). Per Competition FAQ #772118 advising against contacting Malaysian shelters for testing, no live rescue pilot or human trial was run; the 35 automated tests (including 1,200 concurrent ledger requests + 400 post-reopen retries), reconciliation CSV, and 3-arm sandbox are ready for supervised evaluation.
 
 ## Cloudflare Workers and D1
-
-Run the tests before deployment to verify the seven static model copies. From the repository root, use a Free account and the Wrangler CLI.
 
 ```sh
 cd app
@@ -46,10 +37,6 @@ npx wrangler d1 execute carepool-ledger --remote --file=d1_schema.sql
 npx wrangler deploy
 ```
 
-Check `/api/health`. At 25,000 daily write operations the app switches to read-only mode. Check provider usage separately because counters and indexes also consume writes. Static files ship directly from `app/public`.
+## License
 
-## Reproduce on Kaggle
-
-Upload the notebook, attach the unpacked PetFinder.my adoption and Pawpularity training inputs and select **Save & Run All**. For distillation attach the matching offline teacher as `teacher.safetensors`. Without it the notebook labels its hard-label Ridge fallback. Five modules reproduce byte-for-byte. Pillow decoding changes the two vision exports slightly (distilled macro AUC 0.7701). The original gate still fails.
-
-Original code is [MIT licensed](LICENSE). PetFinder.my data remain under the respective competition terms. The optional timm MobileNetV3-Small teacher is Apache-2.0. Obtain data and weights separately.
+Original code is [MIT licensed](LICENSE). PetFinder.my datasets remain under Kaggle competition terms. All offline vision teachers are MIT or Apache-2.0 (`vision_exp/report.md`); no CC BY-NC weights were used.

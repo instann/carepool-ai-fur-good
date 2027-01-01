@@ -1,3 +1,4 @@
+import {t,message} from './i18n.mjs';
 import {$,rank,animal,tier,loaded,inspect,profileForm,readForm,rm,loadReview,warning,engine} from './engine.mjs';
 import {photoInput} from './photos.mjs';
 import {parseCSV,sampleCSV,profile,remaining,sen} from './intake.mjs';
@@ -5,7 +6,7 @@ import {parseCSV,sampleCSV,profile,remaining,sen} from './intake.mjs';
 export function workbench(task,publish,notify){
   let rows=[],selected=-1,ready=false;
   const form=$('profile'),blank=()=>({...profile({Name:'New pet',Age:6,Type:2,MaturitySize:1,Quantity:1}),Name:''});
-  let current;
+  let current,status=()=>t('valid');
   const input=photoInput($('intake-photo'),photo=>{
     current.photo=photo;current.keep=true;$('keep').checked=true;
     update();
@@ -15,7 +16,7 @@ export function workbench(task,publish,notify){
     selected=i;
     current=rows[i]||{row:blank(),keep:true};
     profileForm(form,current.row);
-    $('current').textContent=i===-1?'Quick entry':'Intake record';
+
     $('keep').checked=current.keep;
     $('commit').hidden=i!==-1;
     $('remove').hidden=i===-1;
@@ -24,11 +25,13 @@ export function workbench(task,publish,notify){
   }
   function update(){
     if(!ready)return;
+    $('current').textContent=t(selected===-1?'quick':'record');
+    $('import-status').textContent=status();
     const ranked=rank(rows.map(r=>r.row)),priority=tier(ranked.value);
     const title=document.querySelector('#shelter .engine b');
-    if(title)title.textContent=engine.chronic?'core + dual_pix (incl. KD_pix) · 532.6 KB':'core + KD_pix · 134.9 KB';
-    $('runtime').textContent='core · '+ranked.time+' for '+rows.length+' pets · '+loaded();
-    $('priority').textContent='30% shortlist · '+priority.length+' of '+rows.length+' by day 31 risk, including boundary ties. Select a record to edit or review its photo.';
+    if(title)title.textContent=engine.chronic?'core + dual_pix ('+t('includes')+') · 532.6 KB':'core + KD_pix · 134.9 KB';
+    $('runtime').textContent=t('runtime',ranked.time,rows.length,loaded());
+    $('priority').textContent=t('priority',priority.length,rows.length);
     $('queue').innerHTML=ranked.value.map((item,index)=>{
       const {i}=item;
       return '<button class="pet" data-index="'+i+'" aria-pressed="'+(i===selected)+'"><span class="number">'+
@@ -36,16 +39,16 @@ export function workbench(task,publish,notify){
     }).join('');
     const photo=current.photo;
     $('intake-preview').replaceChildren(...(photo?[photo.view]:[]));
-    $('analysis').innerHTML=inspect(current.row,photo);
+    $('analysis').innerHTML=readForm(form,current.row)?inspect(current.row,photo):t('complete');
     preview();
   }
   function preset(){
     rows=parseCSV(sampleCSV).pets.map(row=>({row,keep:true}));
-    $('import-status').textContent='Eight fictional records loaded.';
+    status=()=>t('eight');
     choose(rank(rows.map(r=>r.row)).value[0].i);
   }
   $('preset').onclick=preset;
-  $('blank').onclick=()=>{rows=[];choose(-1);};
+  $('blank').onclick=()=>{rows=[];status=()=>t('valid');choose(-1);};
   $('queue').onclick=e=>{
     const b=e.target.closest('[data-index]');
     if(!b)return;
@@ -58,7 +61,7 @@ export function workbench(task,publish,notify){
   form.oninput=()=>{
     const row=readForm(form,current.row);
     if(!row){
-      $('analysis').textContent='Complete this record to update inference.';
+      $('analysis').textContent=t('complete');
       return preview();
     }
     current.row=row;update();
@@ -67,8 +70,8 @@ export function workbench(task,publish,notify){
     e.preventDefault();
     if(selected!==-1)return;
     const row=readForm(form,current.row);
-    if(!row)return notify('Enter a name.');
-    if(rows.length>=100)return notify('Limit of 100 animals per batch.');
+    if(!row)return notify('enter');
+    if(rows.length>=100)return notify('limit');
     current.row=row;rows.push(current);choose(rows.length-1);
   };
   $('keep').onchange=e=>{current.keep=e.target.checked;update();};
@@ -84,9 +87,9 @@ export function workbench(task,publish,notify){
       const start=rows.length;
       rows.push(...pets.map(row=>({row,keep:true})));
       if(pets.length)choose(start);
-      $('import-status').textContent=pets.length+' added.'+(manual.length?' Held for manual review · '+manual.join(' / '):'');
-    }catch(err){$('import-status').textContent=err.message+' Draft unchanged.';}
-    finally{e.target.value='';}
+      status=()=>t('added',pets.length)+(manual.length?' '+t('manual')+' · '+manual.map(s=>s.replace('Record ',t('record')+' ')).join(' / '):'');
+    }catch(err){status=()=>message(err.message,'csvError')+' '+t('unchanged');}
+    finally{e.target.value='';$('import-status').textContent=status();}
   };
   function terms(){
     return {purpose:$('care').value.trim(),target:sen($('cap').value),opening:sen($('opening').value)};
@@ -94,7 +97,7 @@ export function workbench(task,publish,notify){
   function preview(){
     const {target,opening,purpose}=terms();
     const valid=$('publish').checkValidity()&&purpose&&Number.isSafeInteger(target)&&Number.isSafeInteger(opening);
-    $('preview').textContent=valid?rm(remaining(target,opening)):'Enter verified amounts';
+    $('preview').textContent=valid?rm(remaining(target,opening)):t('amounts');
     $('publish').querySelector('button').disabled=!valid||selected<0||!readForm(form,current.row);
   }
   $('publish').oninput=preview;
@@ -103,7 +106,7 @@ export function workbench(task,publish,notify){
     if($('publish').querySelector('button').disabled)return;
     const data={id:crypto.randomUUID(),...terms(),roster:rows.map(r=>profile(r.row))};
     const local=rows.map(r=>({note:r.row.Description,photo:r.keep?r.photo:null}));
-    task(async()=>{await publish(data,local);notify('Cap locked. A new simulation is open.');});
+    task(async()=>{await publish(data,local,$('taxref').value.trim());notify('lockedDone');});
   };
   return {async open(){
     if(!ready){await loadReview();ready=true;preset();}

@@ -3,7 +3,7 @@ import {readFileSync,mkdirSync,readdirSync} from 'node:fs';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 import {join} from 'node:path';
-import worker,{securityHeaders,modelCache} from './worker.mjs';
+import worker,{securityHeaders,modelCache,publicFiles} from './worker.mjs';
 import {openDB} from './db.mjs';
 
 const here=fileURLToPath(new URL('./',import.meta.url));
@@ -22,8 +22,6 @@ export function verifiedModels(dir=join(here,'models'),mirror=join(here,'public/
     return ['/models/'+name,buffer];
   }));
 }
-const files=new Set(['index.html','style.css','client.mjs','intake.mjs','photos.mjs','engine.mjs',
-  'study.mjs','sandbox.mjs','shelter.mjs','evidence.json','milo.svg','luna.svg','pip.svg','manis.svg']);
 const types={html:'text/html',css:'text/css',mjs:'text/javascript',svg:'image/svg+xml',json:'application/json'};
 export function createServer(DB,models=verifiedModels()){
   return http.createServer(async(req,res)=>{
@@ -56,7 +54,7 @@ export function createServer(DB,models=verifiedModels()){
       if(req.method!=='GET') return send(405,'{}');
       if(models.has(path))return send(200,models.get(path),types.mjs,modelCache);
       const name=path.slice(1);
-      if(!files.has(name))return send(404,'{}');
+      if(!publicFiles.has(name))return send(404,'{}');
       send(200,readFileSync(join(here,'public',name)),types[name.split('.').pop()]);
     }catch(e){console.error(e.message);send(500,'{"error":"Local service unavailable"}');}
   });

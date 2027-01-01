@@ -24,7 +24,7 @@ import {describe} from './models/base.mjs';
 const here=fileURLToPath(new URL('.',import.meta.url));
 const read=path=>readFileSync(join(here,path));
 const json=path=>JSON.parse(read(path));
-const r3='../m3_high_leverage/r3/';
+const r3='../../m3_high_leverage/r3/';
 const inWorkspace=existsSync(join(here,r3));
 const digest=file=>createHash('sha256').update(read(file)).digest('hex');
 const sample=parseCSV(sampleCSV).pets;
@@ -106,7 +106,7 @@ test('Only numeric aggregate evidence, all budget policies and paired intervals 
   numeric(evidence);
   assert.equal(digest('public/evidence.json'),'aa29a895868b30191b60173c3aac47cedf15499b70bc6c9129f3615121caa7cd');
   if(!inWorkspace)return;
-  assert.deepEqual(evidence.twin,json('../m3_high_leverage/Twin.json'));
+  assert.deepEqual(evidence.twin,json('../../m3_high_leverage/Twin.json'));
   const source=json(r3+'round3_metrics.json').historical;
   for(const group of ['full','filtered'])for(const pct of ['20','30']){
     const ref=source[group].allocation[pct],data=evidence[group][pct];
@@ -483,4 +483,323 @@ test('Exporter on 45 synthetic sessions matches exact Wilson intervals and D1/SQ
   assert.ok(md.includes('Simulated sandbox study only; no real money or personal data collected'));
   assert.ok(!md.includes(results[0].session));
   t.diagnostic(md);
+});
+
+import {dictionary,translate,locales} from './public/i18n.mjs';
+import {duitNowSVG} from './public/duitnow.mjs';
+import {whatsapp} from './public/share.mjs';
+
+const donation=(id,rail='duitnow',gross=2000)=>({id,event:uuid(),order:uuid(),rail,gross});
+const reverse=({id,order})=>({id,order,event:uuid()});
+
+test('DuitNow minimum, integer validation, invalid rails, full cap and sticky declines',async t=>{
+  const {call}=runtime(t),id=uuid();
+  await call('batches',{id,opening:100,target:2200});
+  for(const gross of [0,-1,1,99,100.1,'100',null])await call('donate',donation(id,'duitnow',gross),400);
+  for(const rail of [null,false,[],{},'cash','DuitNow',''])await call('donate',donation(id,rail),400);
+  const minimum=donation(id,'duitnow',100);
+  const first=await call('donate',minimum);
+  assert.deepEqual(first.entries,[{order:minimum.order,event:minimum.event,rail:'duitnow',gross:100,fee:0,net:100,refunded:false}]);
+  await call('donate',{...minimum,rail:'card'},409);
+  const exact=donation(id),over=donation(id);
+  assert.equal((await call('donate',exact)).gap,0);
+  await call('donate',over,409);
+  assert.equal((await call('refund',reverse(exact))).gap,2000);
+  await call('donate',over,409);
+  await call('donate',{...over,event:uuid(),rail:'card'},409);
+  assert.equal((await call('donate',donation(id))).settled,2200);
+});
+
+test('Event and order replays bind rail in both directions, including anonymous ledger replay',async t=>{
+  const {call}=runtime(t),id=uuid();
+  await call('batches',{id,opening:0,target:8000});
+  for(const rail of ['card','duitnow']){
+    const gift={...donation(id,rail),payer:uuid(),relay:'sample42'};
+    const {payer,relay,...publicGift}=gift;
+    const snapshot=await call('donate',gift);
+    assert.equal(snapshot.duplicate,false);
+    assert.equal((await call('donate',gift)).duplicate,true);
+    assert.equal((await call('donate',{...gift,event:uuid()})).duplicate,true);
+    assert.equal((await call('donate',{...publicGift,replay:true})).duplicate,true);
+    const wrong=rail==='card'?'duitnow':'card';
+    await call('donate',{...gift,rail:wrong},409);
+    await call('donate',{...gift,rail:wrong,event:uuid()},409);
+    await call('donate',{...publicGift,rail:wrong,replay:true},409);
+    if(rail==='duitnow')await call('donate',{...gift,rail:undefined},409);
+    assert.deepEqual(await call('batches/'+id),snapshot);
+  }
+});
+
+test('Mixed rails deduplicate supporters and reverse net, original fees and referral credit correctly',async t=>{
+  const {call,DB}=runtime(t),id=uuid(),payer=uuid(),relay='friends99';
+  await call('batches',{id,opening:1000,target:10000});
+  const qr={...donation(id),payer,relay},card={...donation(id,'card'),payer,relay};
+  const other={...donation(id),payer:uuid(),relay};
+  const lost=s=>s.entries.filter(e=>e.refunded).reduce((n,e)=>n+e.fee,0);
+  assert.equal((await call('donate',qr)).relays[relay],1);
+  const both=await call('donate',card);
+  assert.equal(both.relays[relay],1);
+  assert.equal(both.settled,4840);
+  assert.equal(both.entries[1].fee,160);
+  assert.equal(both.entries[1].net,1840);
+  assert.ok(!Object.hasOwn(both.entries[1],'rail'));
+  assert.equal((await call('donate',other)).relays[relay],2);
+  const refund=reverse(qr),after=await call('refund',refund);
+  assert.deepEqual([after.relays[relay],lost(after),after.settled],[2,0,4840]);
+  assert.equal((await call('refund',refund)).duplicate,true);
+  assert.equal((await DB.prepare("SELECT rail FROM ledger_events WHERE event_id=?").bind(refund.event).first()).rail,'duitnow');
+  const afterCard=await call('refund',reverse(card));
+  assert.deepEqual([afterCard.relays[relay],lost(afterCard),afterCard.settled],[1,160,3000]);
+  const end=await call('refund',reverse(other));
+  assert.deepEqual([end.relays[relay],lost(end),end.settled,end.gap],[0,160,1000,9000]);
+  assert.ok(!JSON.stringify(end).includes(payer));
+});
+
+test('V1 SQLite fee CHECK is replaced atomically, preserving history, counters and uniqueness on reopen',async t=>{
+  const file=join(temp(t),'v1.sqlite'),old=new DatabaseSync(file),id=uuid(),payer=uuid();
+  const gift={...donation(id,'card'),payer,relay:'legacy1'};
+  const refused=donation(id,'card',5000);
+  const schema=read('schema.sql').toString()
+    .replace(/^  (rail|date_utc) TEXT.*\n/gm,'')
+    .replace(/AND net>0 AND\s+\(\(rail='card'.*?gross>=100\)\)\)/,'AND net>0 AND fee>=100)');
+  assert.ok(!schema.includes('rail')&&schema.includes('net>0 AND fee>=100'));
+  old.exec(schema);
+  old.prepare("INSERT INTO batches VALUES(?,4000,500,'Food','[]')").run(id);
+  const add=old.prepare("INSERT INTO ledger_events VALUES(?,?,?,?,'donate',?,?,?,?,?,?)");
+  add.run(9,gift.event,id,gift.order,2000,160,1840,gift.relay,payer,'applied');
+  add.run(12,refused.event,id,refused.order,5000,250,4750,null,null,'full');
+  assert.throws(()=>add.run(13,uuid(),id,uuid(),100,0,100,null,null,'applied'),/CHECK/);
+  old.prepare('INSERT INTO daily_writes VALUES(?,7)').run(new Date().toISOString().slice(0,10));
+  old.close();
+  let db=openDB(file);t.after(()=>db.close());
+  const call=service(db);
+  assert.equal((await call('health')).dailyWrites,7);
+  const initial=await call('batches/'+id);
+  assert.equal(initial.settled,2340);
+  assert.equal(initial.relays.legacy1,1);
+  assert.equal((await call('donate',gift)).duplicate,true);
+  await call('donate',{...gift,rail:'duitnow',event:uuid()},409);
+  await call('donate',refused,409);
+  const qr=donation(id,'duitnow',1660);
+  assert.equal((await call('donate',qr)).gap,0);
+  const result=await call('refund',reverse(gift));
+  assert.equal(result.gap,1840);
+  assert.equal(result.relays.legacy1,0);
+  db.close();db=openDB(file);
+  assert.deepEqual(await service(db)('batches/'+id),result);
+  assert.equal((await db.prepare('SELECT rail FROM ledger_events WHERE seq=?').bind(9).first()).rail,'card');
+  assert.equal((await db.prepare('SELECT outcome FROM ledger_events WHERE seq=?').bind(12).first()).outcome,'full');
+  assert.throws(()=>db.prepare("INSERT INTO ledger_events(event_id,batch_id,order_id,kind,gross,fee,net,outcome) VALUES(?,?,?,'donate',2000,160,1840,'applied')").bind(uuid(),id,gift.order).run(),/UNIQUE/);
+});
+
+test('D1 schema independently enforces refund and payment rail invariants',t=>{
+  const db=new DatabaseSync(':memory:');t.after(()=>db.close());
+  const id=uuid();
+  db.exec(read('d1_schema.sql').toString());
+  db.prepare('INSERT INTO batches(id,target,opening) VALUES(?,10000,0)').run(id);
+  const insert=db.prepare("INSERT INTO ledger_events(event_id,batch_id,order_id,kind,rail,gross,fee,net,outcome) VALUES(?,?,?,?,?,?,?,?,'applied')");
+  for(const values of [['card',2000,0,2000],['duitnow',2000,160,1840],['duitnow',99,0,99],
+    ['duitnow',100,0,99],['card',100,100,0],['other',2000,160,1840]])
+    assert.throws(()=>insert.run(uuid(),id,uuid(),'donate',...values),/CHECK/);
+  assert.throws(()=>insert.run(uuid(),id,uuid(),'refund','duitnow',1,0,1),/CHECK/);
+  insert.run(uuid(),id,uuid(),'donate','duitnow',100,0,100);
+});
+
+test('All localized keys, DOM bindings and interpolation slots agree across en, bm, zh',()=>{
+  assert.deepEqual(locales,{en:'en',bm:'ms',zh:'zh-Hans'});
+  const keys=Object.keys(dictionary.en);
+  const slots=s=>[...s.matchAll(/\{(\d+)\}/g)].map(m=>m[1]).sort();
+  for(const language of Object.keys(locales)){
+    assert.deepEqual(Object.keys(dictionary[language]),keys);
+    for(const key of keys){
+      const s=dictionary[language][key];
+      assert.ok(s?.trim(),language+' '+key);
+      assert.deepEqual(slots(s),slots(dictionary.en[key]),key);
+      assert.doesNotMatch(translate(language,key,0,1,2,3),/undefined|\{\d+\}|NaN/);
+    }
+  }
+  for(const [,key] of read('public/index.html').toString().matchAll(/data-(?:i18n|label)="(\w+)"/g))
+    assert.ok(keys.includes(key),key);
+  assert.throws(()=>translate('zh','receipt',0),/parameter/);
+  assert.equal(translate('bm','keep'),'Simpan gambar asal');
+  assert.equal(translate('zh','keep'),'保留原图');
+});
+
+test('Decorative DuitNow SVG is deterministic, visibly marked, non-EMV and safe for interpolation',()=>{
+  const id=uuid(),svg=duitNowSVG(id,2000);
+  assert.equal(svg,duitNowSVG(id,2000));
+  assert.notEqual(svg,duitNowSVG(uuid(),2000));
+  assert.notEqual(svg,duitNowSVG(id,2001));
+  assert.match(svg,/<text[^>]*>SIMULATION ONLY<\/text>/);
+  assert.match(svg,/NON-SCANNABLE DEMO QR/);
+  for(const lang of Object.keys(locales)){
+    const image=duitNowSVG('<script>000201</script>',2000,lang);
+    assert.doesNotMatch(image,/000201|EMVCo|6304|<script|href=|<image|foreignObject/i);
+    assert.ok(image.includes(dictionary[lang].qrCaption));
+  }
+});
+
+test('WhatsApp preview encodes only public terms, anonymous relay, localized caution and exact cap',()=>{
+  const id=uuid(),code=relayCode(uuid()),payer=uuid(),order=uuid();
+  for(const language of Object.keys(locales)){
+    const input={origin:'http://127.0.0.1:8787/?payer=secret',language,id,code,target:8201,settled:4200,
+      purpose:dictionary.en.purposeDefault,payer,order,session:uuid(),roster:[{Name:'PRIVATE'}],email:'private@example.com'};
+    const {text,href,link}=whatsapp(input);
+    assert.equal(link,'http://127.0.0.1:8787/?batch='+id+'&lang='+language+'#fund?ref='+code);
+    assert.ok(href.startsWith('https://wa.me/?text='));
+    assert.equal(new URL(href).searchParams.get('text'),text);
+    for(const value of [link,'SIMULATION','RM 40.01','Willow House Rescue',dictionary[language].purposeDefault,
+      dictionary[language].anti,dictionary[language].banner])assert.ok(text.includes(value),value);
+    for(const value of [payer,order,input.session,input.email,'PRIVATE','secret'])assert.ok(!text.includes(value));
+    const safe=whatsapp({...input,settled:9000,purpose:'Call +60 123456789 or private@example.com'});
+    assert.match(safe.text,/RM 0\.00/);
+    assert.doesNotMatch(safe.text,/123456789|@example/);
+  }
+});
+
+test('V2 loopback and Worker assets serve all new modules with CSP and deny both manifest paths',async t=>{
+  const {DB,request}=runtime(t),server=createServer(DB);
+  server.listen(0,'127.0.0.1');await once(server,'listening');
+  try{
+    const local=path=>fetch('http://127.0.0.1:'+server.address().port+path);
+    for(const get of [local,request]){
+      const csp=(await get('/')).headers.get('Content-Security-Policy');
+      assert.match(csp,/connect-src 'self'/);
+      for(const file of ['i18n.mjs','duitnow.mjs','share.mjs','reconcile.mjs']){
+        const response=await get('/'+file);
+        assert.equal(response.status,200);
+        assert.equal(response.headers.get('Content-Security-Policy'),csp);
+        assert.match(response.headers.get('content-type'),/javascript/);
+        assert.deepEqual(Buffer.from(await response.arrayBuffer()),read('public/'+file));
+      }
+      for(const path of ['/manifest.json','/models/manifest.json','/db.mjs','/schema.sql'])
+        assert.equal((await get(path)).status,404);
+    }
+  }finally{await new Promise(done=>server.close(done));}
+});
+
+import {receiptRef} from './public/intake.mjs';
+import {buildReconcileCSV,buildOnePager} from './public/reconcile.mjs';
+import {cardSource} from './public/share.mjs';
+
+const statement={
+  id:'abcd12ef-1234-4567-8901-abcdef012345',target:10000,opening:2000,
+  roster:sample.slice(0,3),purpose:dictionary.en.care,
+  entries:[
+    {order:'order-1',dateUTC:'2026-12-19',rail:'duitnow',gross:2000,fee:0,net:2000,refunded:false},
+    {order:'order-2',dateUTC:'2026-12-20',gross:2000,fee:160,net:1840,refunded:false},
+    {order:'order-3',dateUTC:'2026-12-21',rail:'card',gross:2000,fee:160,net:1840,refunded:true}
+  ]
+};
+
+test('Receipt numbers are stable, uppercase and one-based, including 4-digit sequences',()=>{
+  assert.equal(receiptRef(statement.id,1),'CP-ABCD12EF-001');
+  assert.equal(receiptRef(statement.id,12),'CP-ABCD12EF-012');
+  assert.equal(receiptRef(statement.id,1001),'CP-ABCD12EF-1001');
+  assert.equal(receiptRef(statement.id,1),receiptRef(statement.id.toUpperCase(),1));
+});
+
+test('UTC dates are opt-in, persisted across reopen and absent for undated V2 gifts',async t=>{
+  const path=join(temp(t),'v2.sqlite'),legacy=new DatabaseSync(path),id=uuid();
+  legacy.exec(read('schema.sql').toString().replace('  date_utc TEXT,',''));
+  legacy.prepare('INSERT INTO batches(id,target,opening) VALUES(?,8000,0)').run(id);
+  legacy.prepare("INSERT INTO ledger_events(event_id,batch_id,order_id,kind,gross,fee,net,outcome) VALUES(?,?,?,'donate',2000,160,1840,'applied')").run(uuid(),id,uuid());
+  legacy.close();
+  let db=openDB(path);
+  t.after(()=>db.close());
+  const gift=donation(id),before=new Date().toISOString().slice(0,10);
+  const first=await service(db)('donate?dates=1',gift);
+  const day=first.entries[1].dateUTC;
+  assert.ok([before,new Date().toISOString().slice(0,10)].includes(day));
+  assert.equal(first.entries[0].dateUTC,null);
+  assert.match(buildReconcileCSV(first),/SIMULATION_ONLY,,CP-/);
+  db.close();db=openDB(path);
+  assert.ok(!Object.hasOwn((await service(db)('donate',gift)).entries[1],'dateUTC'));
+  await service(db)('refund',reverse(gift));
+  const latest=await service(db)('batches/'+id+'?dates=1');
+  assert.equal(latest.entries.length,2);
+  assert.deepEqual(latest.entries[1],{...first.entries[1],refunded:true});
+});
+
+test('Reconciliation CSV keeps original mixed-rail amounts, refund flags, CRLF and optional reference',()=>{
+  const id=statement.id;
+  const csv=buildReconcileCSV(statement);
+  assert.deepEqual(csv.split('\r\n'),[
+    'Simulation,Date_UTC,Reference_No,Batch_ID,Order_ID,Rail,Gross_RM,Fee_RM,Net_RM,Status,LHDN_44_6_Ref',
+    'SIMULATION_ONLY,2026-12-19,CP-ABCD12EF-001,'+id+',order-1,DuitNow QR,20.00,0.00,20.00,Settled,',
+    'SIMULATION_ONLY,2026-12-20,CP-ABCD12EF-002,'+id+',order-2,Card,20.00,1.60,18.40,Settled,',
+    'SIMULATION_ONLY,2026-12-21,CP-ABCD12EF-003,'+id+',order-3,Card,20.00,1.60,18.40,Refunded,',''
+  ]);
+  assert.ok(buildReconcileCSV(statement,{taxRef:'Test, "A"\r\nline'}).includes(',"Test, ""A""\r\nline"\r\n'));
+  for(const taxRef of ['=SUM(A1)','+123','-2','@name',' \t=1']){
+    const rows=buildReconcileCSV(statement,{taxRef}).split('\r\n').slice(1,-1);
+    assert.ok(rows.every(row=>row.endsWith(",'"+taxRef)));
+  }
+  assert.ok(buildReconcileCSV(statement,{taxRef:'=SUM(1,2)'}).includes(',"\'=SUM(1,2)"'));
+});
+
+test('One-pagers reconcile gross, full refunds, lost fees, opening funds and staff spending in all locales',()=>{
+  for(const language of Object.keys(locales)){
+    const tr=dictionary[language];
+    const empty=buildOnePager({...statement,entries:[]},{},language);
+    assert.equal(empty.totals.available,2000);
+    assert.equal(empty.totals.spent,0);
+    assert.equal(empty.totals.adopted,0);
+    assert.equal(empty.totals.waiting,3);
+    assert.ok(empty.text.includes(tr.notEntered));
+    assert.equal(empty.reference,translate(language,'taxLine',tr.notEntered));
+    const report=buildOnePager(statement,{medical:501,food:349,care:200,adopted:1,waiting:2,taxRef:'TEST-ONLY'},language);
+    assert.deepEqual(report.totals,{gross:6000,refunds:2000,fees:320,lost:160,available:5680,
+      spent:1050,unspent:4630,gap:4160,adopted:1,waiting:2});
+    assert.ok(report.text.startsWith('['+tr.banner+']'));
+    for(const part of [tr.care,tr.reportTitle,statement.id,'TEST-ONLY',tr.adopted+' · 1',tr.waitingCount+' · 2',
+      'RM 60.00','RM 20.00','RM 3.20','RM 1.60','RM 56.80','RM 41.60','RM 5.01','RM 3.49','RM 2.00','RM 10.50','RM 46.30'])
+      assert.ok(report.text.includes(part),part);
+    assert.ok(report.href.startsWith('https://wa.me/?text='));
+    assert.equal(new URL(report.href).searchParams.get('text'),report.text);
+    assert.doesNotMatch(report.text,/order-|Milo|Luna|Pip/);
+  }
+  const loss=buildOnePager({...statement,opening:0,entries:[statement.entries[2]]});
+  assert.equal(loss.totals.available,-160);
+  assert.equal(loss.totals.gap,statement.target);
+  assert.throws(()=>buildOnePager(statement,{food:-1}),/invalidReport/);
+  assert.throws(()=>buildOnePager(statement,{waiting:1.5}),/invalidReport/);
+});
+
+test('Share choices use only the bundled cat by default, text, explicit dog or donor canvas',()=>{
+  const owner={width:256,height:192};
+  assert.equal(cardSource(),'milo.svg');
+  assert.equal(cardSource('cat',owner),'milo.svg');
+  assert.equal(cardSource('summary',owner),null);
+  assert.equal(cardSource('dog',owner),'luna.svg');
+  assert.equal(cardSource('uploaded',owner),owner);
+  for(const key of ['uploaded','competition.jpg','unknown','bm','zh'])assert.equal(cardSource(key),'milo.svg');
+  for(const key of ['cat','dog'])assert.doesNotMatch(read('public/'+cardSource(key)).toString(),/<image|href=|data:image/i);
+});
+
+test('V2.1 trilingual disclosures, separate rails and blank approval field',()=>{
+  const html=read('public/index.html').toString();
+  assert.match(html,/id="taxref"[^>]*maxlength="48" value=""/);
+  assert.match(html,/id="native-review" data-i18n="nativeReview" hidden/);
+  assert.equal(dictionary.bm.nativeReview,'Teks Bahasa Malaysia adalah draf awal dan menunggu semakan penutur jati. (Bahasa Malaysia copy awaits native-speaker review.)');
+  assert.equal(dictionary.en.card,'Card (3% + RM 1)');
+  assert.equal(dictionary.en.quote,'Per acquirer quote');
+  assert.match(dictionary.en.illustrative,/Illustrative assumption, not measured/);
+  for(const tr of Object.values(dictionary)){
+    assert.deepEqual(Object.keys(tr),Object.keys(dictionary.en));
+    assert.doesNotMatch(JSON.stringify(tr),/\/ FPX|FPX \/|four charges/i);
+    for(const key of ['nativeReview','shareReport','cardMode','taxLabel','referenceNo','quote','exportCSV','illustrative'])
+      assert.ok(tr[key].trim());
+  }
+});
+
+import {sensitivityTable} from './public/sandbox.mjs';
+test('Fixed 1,000-MAU sensitivity excludes the interactive reserve and uses per-gift card rounding',()=>{
+  const rows=[...sensitivityTable().matchAll(/<tr>(.*?)<\/tr>/g)].map(([,row])=>
+    [...row.matchAll(/<t[dh][^>]*>(.*?)<\/t[dh]>/g)].slice(1).map(([,value])=>value));
+  assert.deepEqual(rows,[
+    ['0.5%','1.0%','2.0%'],['5','10','20'],
+    ['RM 100.00','RM 200.00','RM 400.00'],['RM 100.00','RM 200.00','RM 400.00'],
+    ['RM 92.00','RM 184.00','RM 368.00'],Array(3).fill('RM 0.00'),Array(3).fill('RM 22.50')
+  ]);
 });

@@ -1,6 +1,10 @@
-import {sen,fee,fillGap,profile,parseCSV,sampleCSV,relayCode,validRelay} from './intake.mjs';
+import {t,lang,languages,message,purposeText} from './i18n.mjs';
+import {duitNowSVG} from './duitnow.mjs';
+import {reporting,saveMeta} from './reconcile.mjs';
+import {showShare} from './share.mjs';
+import {sen,fee,fillGap,receiptRef,profile,parseCSV,sampleCSV,relayCode,validRelay} from './intake.mjs';
 import {$,rm,rank,tier,animal,warning,engine,toggle,visual} from './engine.mjs';
-import {photoInput,art,icon,cosine,shareCard,fixture} from './photos.mjs';
+import {photoInput,art,icon,cosine} from './photos.mjs';
 import {workbench} from './shelter.mjs';
 import {sandbox} from './sandbox.mjs';
 import {openStudy} from './study.mjs';
@@ -9,16 +13,16 @@ history.scrollRestoration='manual';
 const uuid=()=>crypto.randomUUID();
 const payer=localStorage.getItem('carepool.payer')||uuid();
 localStorage.setItem('carepool.payer',payer);
-let readOnly=false;
+let readOnly=false,rail='duitnow',story,storyOrder,notice;
+let account,busy=false,toast,pending,receipt,ref,matchSeq=0;
 const study=await openStudy(new URL(location.href),localStorage,api,notify);
 const direct=study?.arm==='direct';
 const archive=study?'carepool.simulation.'+study.arm:'carepool.m4',saved=localStorage.getItem(archive);
 let list=JSON.parse(saved||'null')||
   (study?[]:JSON.parse(localStorage.getItem('carepool.v1')||'[]').map(({id})=>({id})));
 const extras=new Map(); // Never transmit shelter photos or notes.
-let account,busy=false,toast,pending,receipt,ref,matchSeq=0;
 function notify(text){
-  clearTimeout(toast); $('notice').textContent=text;$('notice').hidden=false;
+  notice=text;clearTimeout(toast); $('notice').textContent=message(text);$('notice').hidden=false;
   toast=setTimeout(()=>$('notice').hidden=true,5000);
 }
 async function task(fn){
@@ -30,15 +34,16 @@ async function task(fn){
 }
 async function api(route,obj){
   let resp;
+  if(/^(batches|donate|refund)(\/|$)/.test(route))route+='?dates=1';
   try{
     resp=await fetch('/api/'+route,obj?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(obj)}:{});
-  } catch {throw Error('Local service unavailable. Check your ledger before retrying.');}
+  } catch {throw Error('network');}
   const payload=await resp.json();
   if(!resp.ok) {
     if(payload.readOnly){
       readOnly=true;
       $('give').disabled=true;
-      $('hint').textContent=payload.error;
+      $('hint').textContent=t('readonly');
     }
     throw Object.assign(Error(payload.error||'Could not update ledger'),{status:resp.status});
   }
@@ -53,115 +58,141 @@ function previewBatch(){
   const terms=defaultTerms();
   return {...terms,settled:terms.opening,gap:terms.target-terms.opening,entries:[],relays:{},preview:true};
 }
+const updateReport=reporting(notify);
+let cardMode='cat';
+function pickMode(mode){cardMode=mode;renderShares();}
 function select(result){
   account=result;
+  delete $('purpose').dataset.i18n;
   if(!result.preview){
     list=[{id:result.id,target:result.target},...list.filter(v=>v.id!==result.id)];
     localStorage.setItem(archive,JSON.stringify(list));
   }
   pending=receipt=null;
   matchSeq++;
+  story=storyOrder=null;rail='duitnow';
   owner.cancel();
+  cardMode='cat';
+  $('story-message').replaceChildren();
+  $('receipt-message').replaceChildren();
   $('story').open=false;$('share').hidden=true;$('match').textContent='';
   $('gross').value='20';
   render();
 }
-async function publish(terms,local=[]){
+async function publish(terms,local=[],taxRef=''){
   const result=await api('batches',terms);
   extras.set(result.id,local);
+  if(taxRef)saveMeta(result.id,{taxRef});
+  $('taxref').value='';
   ref=null;
-  history.replaceState(null,'','/#fund');
+  history.replaceState(null,'','/?lang='+lang+'#fund');
   select(result);
   route();
 }
 function renderPets(){
   const {roster,id}=account;
   const ranked=rank(roster).value;
-  $('batch-label').textContent=direct?'Shelter approved':roster.length+' approved · '+(study?'Willow House':id.slice(0,8));
+  $('batch-label').textContent=direct?t('approved'):t('approvedN',roster.length)+' · '+(study?'Willow House':id.slice(0,8));
   $('story').hidden=!roster.length||!!(study&&(study.arm!=='photo'||!study.ready));
   if(direct&&ranked.length){
     const name=ranked[0].row.Name;
-    document.querySelector('#fund h1').textContent='A gift for '+name+'.';
-    $('purpose').textContent='Help cover food and daily care for '+name+' while waiting for a home.';
+    document.querySelector('#fund h1').textContent=t('direct',name);
+    $('purpose').textContent=t('directPurpose',name);
   }
   $('pets').innerHTML=(direct?ranked.slice(0,1):ranked).map(item=>{
     const extra=extras.get(id)?.[item.i];
     return '<div class="pet">'+animal(item,warning({...item.row,Description:extra?.note},extra?.photo))+'</div>';
-  }).join('')||'<p class="muted">Archived batch · No published profiles.</p>';
+  }).join('')||'<p class="muted">'+t('archived')+'</p>';
 }
 function count(token){return Object.hasOwn(account.relays,token)?account.relays[token]:0;}
 function render(){
   const {target,gap,settled,entries,opening,id,purpose}=account;
-  $('purpose').textContent=purpose||'Archived care fund';
-  $('math').textContent='Verified cost cap B · '+rm(target)+'. Confirmed net S · '+rm(settled)+' (including '+rm(opening)+' at opening).';
+  $('purpose').textContent=purposeText(purpose);
+  $('math').textContent=t('math',rm(target),rm(settled),rm(opening));
   renderPets();
   $('ref').hidden=!ref;
-  $('ref').textContent=ref?'Relay · '+ref+' · '+count(ref)+' verified supporters':'';
+  $('ref').textContent=ref?t('relay')+' · '+ref+' · '+count(ref)+' '+t('verified'):'';
   $('remaining').textContent=rm(account.gap);
-  $('covered').textContent=rm(settled)+' covered';
-  $('goal').textContent=rm(target)+' cap';
+  $('covered').textContent=t('covered',rm(settled));
+  $('goal').textContent=t('target',rm(target));
   $('bar').value=target?Math.min(1,settled/target):1;
-  $('batches').replaceChildren(...list.map(b=>new Option('Batch '+b.id.slice(0,8)+(b.target==null?'':' · '+rm(b.target)),b.id)));
+  $('batches').replaceChildren(...list.map(b=>new Option(t('batch')+' '+b.id.slice(0,8)+(b.target==null?'':' · '+rm(b.target)),b.id)));
   const tokens=new Set([...entries.map(e=>relayCode(e.order)),...Object.keys(account.relays)]);
-  $('attribution').innerHTML=tokens.size?'<table><thead><tr><th>Relay token</th><th>Verified supporters</th></tr></thead><tbody>'+
-    [...tokens].map(token=>'<tr><td>'+token+'</td><td>'+count(token)+'</td></tr>').join('')+'</tbody></table>':'<p class="muted">No relay links yet.</p>';
-  const order=entries.find(e=>e.order===receipt);
+  $('attribution').innerHTML=tokens.size?'<table><thead><tr><th>'+t('token')+'</th><th>'+t('verified')+'</th></tr></thead><tbody>'+
+    [...tokens].map(token=>'<tr><td>'+token+'</td><td>'+count(token)+'</td></tr>').join('')+'</tbody></table>':'<p class="muted">'+t('noRelay')+'</p>';
+  const index=entries.findIndex(e=>e.order===receipt),order=entries[index];
   $('thanks').hidden=!order;$('gift').hidden=!!order;
   if(order){
     const code=relayCode(order.order);
-    $('receipt').textContent='Order '+order.order.slice(0,8)+' · '+rm(order.gross)+' gift − '+rm(order.fee)+' fee · '+rm(order.net)+(order.refunded?' reversed':' credited')+'. No real charge.';
-    $('relay').value=location.origin+'/?'+(study?'study=1&':'')+'batch='+id+'#fund?ref='+code;
-    $('supporters').textContent=count(code)+' verified supporters';
+    $('receipt-ref').textContent=t('referenceNo')+' '+receiptRef(id,index+1);
+    $('receipt').textContent=summary(order);
+    $('supporters').textContent=count(code)+' '+t('verified');
   }
+  renderShares();
+  updateReport(account);
   const lost=entries.reduce((v,e)=>v+(e.refunded?e.fee:0),0);
-  $('balances').innerHTML=[['Opening balance',opening],['Net covered',settled],['Remaining cap',gap],['Fees on refunds',lost]]
-    .map(([label,n])=>'<div><small>'+label+'</small><b>'+rm(n)+'</b></div>').join('');
+  $('balances').innerHTML=[['balance',opening],['settled',settled],['remaining',gap],['lost',lost]]
+    .map(([label,n])=>'<div><small>'+t(label)+'</small><b>'+rm(n)+'</b></div>').join('');
   $('entries').innerHTML=entries.length ? entries.map((e,i)=>
-    '<div class="row receipt"><div><strong>Order '+e.order.slice(0,8)+' · '+(e.refunded?'Refunded':rm(e.net)+' credited')+'</strong>'+
-    '<p class="muted">'+rm(e.gross)+' gift − '+rm(e.fee)+' fee'+(e.refunded?' · Net credit reversed':'')+'</p>'+
-    (e.relay?'<small>Referred by '+e.relay+'</small>':'')+'</div>'+
-    '<div><button class="link" data-play="'+i+'">Replay callback</button>'+
-    '<button class="link" data-refund="'+i+'" '+(e.refunded?'disabled':'')+'>Refund</button></div></div>').join('')
-    : '<p>No simulated gifts in this batch. <a href="#fund" class="link">Try a gift →</a></p>';
+    '<div class="row receipt"><div><strong>'+t('referenceNo')+' '+receiptRef(id,i+1)+'</strong><div>'+summary(e)+'</div>'+
+    (e.relay?'<small>'+t('referred',e.relay)+'</small>':'')+'</div>'+
+    '<div><button class="link" data-play="'+i+'">'+t('repeat')+'</button>'+
+    '<button class="link" data-refund="'+i+'" '+(e.refunded?'disabled':'')+'>'+t('refund')+'</button></div></div>').join('')
+    : '<p>'+t('empty')+' <a href="#fund" class="link">'+t('tryGift')+'</a></p>';
   previewGift();
 }
+function summary(e){
+  return (e.rail==='duitnow'?'DuitNow QR':t('cardName'))+' · '+
+    t('receipt',e.order.slice(0,8),rm(e.gross),rm(e.fee),t(e.refunded?'reversed':'credited',rm(e.net)));
+}
+const rails=document.querySelectorAll('[data-rail]');
+for(const button of rails)button.onclick=()=>{rail=button.dataset.rail;previewGift();};
 function previewGift(){
   if(!account)return;
-  const n=sen($('gross').value), valid=Number.isSafeInteger(n)&&$('gross').checkValidity(),net=valid?n-fee(n):0;
-  $('fees').textContent=valid?'Fee '+rm(fee(n)):'Enter an amount';
-  $('net').textContent=valid?'Shelter gets '+rm(net):'';
-  $('hint').textContent=!account.gap?'Fully funded. No gift needed.': !valid?'Enter RM 1.04 or more, up to two decimals.':
-    net>account.gap?'Above the remaining need. Choose Fill gap.':'Simulation only. No charge or card details.';
-  if(study&&!study.ready)$('hint').textContent='Select Start simulation above to take part.';
-  if(readOnly)$('hint').textContent='Daily free-tier write limit reached. Read-only mode active; RM 0 overage.';
-  $('give').disabled=readOnly||!!(study&&!study.ready)||!valid||net<=0||net>account.gap;
-  $('fill').disabled=!account.gap;
+  const qr=rail==='duitnow',min=qr?100:104,gap=account.gap;
+  for(const button of rails)button.setAttribute('aria-pressed',String(button.dataset.rail===rail));
+  $('gross').min=(min/100).toFixed(2);
+  const n=sen($('gross').value),valid=Number.isSafeInteger(n)&&$('gross').checkValidity();
+  const cost=valid&&!qr?fee(n):0,net=valid?n-cost:0;
+  $('fees').textContent=valid?t('fee',rm(cost)):'';
+  const comparable=Number.isSafeInteger(n)&&n>=100&&n<=1100000000;
+  $('qr-net').textContent=comparable?t('netAmount',rm(n)):'—';
+  $('card-net').textContent=comparable&&n>fee(n)?t('netAmount',rm(n-fee(n))):'—';
+  $('net').textContent=valid?t('net',rm(net)):'';
+  $('qr').hidden=!qr||!valid;
+  if(qr&&valid){
+    $('matrix').innerHTML=duitNowSVG(account.id,n,lang);
+    $('batch-code').textContent=t('batch')+' · '+account.id.slice(0,8);
+    $('equal').textContent=t('equal',rm(n));
+  }
+  $('give').textContent=qr?t('qrGive'):t('giveCard')+' →';
+  const short=qr&&gap<100;
+  $('hint').textContent=readOnly?t('readonly'):study&&!study.ready?t('first'):
+    !gap?t('funded'):short?t('small'):!valid?t('invalid',rm(min)):net>gap?t('above'):t('hint');
+  $('give').disabled=readOnly||!!(study&&!study.ready)||!valid||net<=0||net>gap;
+  $('fill').disabled=!gap||short;
   document.querySelectorAll('[data-amount]').forEach(el=>el.classList.toggle('on',sen(el.dataset.amount)===n));
 }
 $('gross').oninput=previewGift;
 document.querySelectorAll('[data-amount]').forEach(el=>el.onclick=()=>{$('gross').value=el.dataset.amount;previewGift();});
 
-$('fill').onclick=()=>{if(!account)return;$('gross').value=(fillGap(account.gap)/100).toFixed(2);previewGift();};
+$('fill').onclick=()=>{if(!account)return;$('gross').value=((rail==='duitnow'?account.gap:fillGap(account.gap))/100).toFixed(2);previewGift();};
 $('gift').onsubmit=e=>{
   e.preventDefault();
   if($('give').disabled)return;
   task(async()=>{
-    const gross=sen($('gross').value);
-    if(account.preview){
-      const {id,target,opening,purpose,roster}=account;
-      account=await api('batches',{id,target,opening,purpose,roster});
-      list=[{id,target},...list.filter(b=>b.id!==id)];
-      localStorage.setItem(archive,JSON.stringify(list));
-    }
-    if(!pending)pending={id:account.id,gross,order:uuid(),event:uuid(),payer,...(ref?{relay:ref}:{})};
-    if(pending.gross!==gross)throw Error('Retry the pending amount or check the ledger first.');
+    const gross=sen($('gross').value),method=rail;
+    await ensureBatch();
+    if(!pending)pending={id:account.id,gross,rail:method,order:storyOrder||uuid(),event:uuid(),payer,...(ref?{relay:ref}:{})};
+    if(pending.gross!==gross||pending.rail!==method)throw Error('pending');
     try{account=await api('donate',pending);}
     catch(err){
-      if(err.status<500)pending=null;
+      if(err.status<500){pending=null;storyOrder=null;}
       if(err.status===409)await refresh();
       throw err;
     }
-    receipt=pending.order;pending=null;render();
+    receipt=pending.order;pending=storyOrder=null;render();
+    $('thanks').scrollIntoView({block:'nearest'});
     if(study){
       void study.gift(gross);
       if(!$('quiz-done').hidden)return;
@@ -171,24 +202,24 @@ $('gift').onsubmit=e=>{
   });
 };
 $('copy').onclick=async()=>{
-  try{await navigator.clipboard.writeText($('relay').value);void study?.copied();notify('Relay link copied.');}
-  catch{$('relay').select();notify('Select Copy to save this link.');}
+  try{await navigator.clipboard.writeText($('relay').value);void study?.copied();notify('linkCopied');}
+  catch{$('relay').select();notify('copyHint');}
 };
 $('again').onclick=()=>{receipt=null;render();};
 $('entries').onclick=e=>{
   const {play,refund}=e.target.dataset;
   if(play===undefined && refund===undefined)return;
   task(async()=>{
-    const {order,event,gross}=account.entries[Number(play??refund)];
+    const {order,event,gross,rail}=account.entries[Number(play??refund)];
     account=refund!==undefined ? await api('refund',{id:account.id,order,event:uuid()}):
-      await api('donate',{id:account.id,order,event,gross,replay:true});
+      await api('donate',{id:account.id,order,event,gross,rail,replay:true});
     render();
-    notify(account.duplicate?'Duplicate ignored. Balance unchanged.':'Simulated refund recorded.');
+    notify(account.duplicate?'duplicate':'refundDone');
   });
 };
 
 async function refresh(){
-  if(account?.preview)return;
+  if(!account||account.preview)return;
   const current=account;
   const result=await api('batches/'+current.id);
   if(current===account){account=result;render();}
@@ -196,24 +227,46 @@ async function refresh(){
 $('refresh').onclick=()=>task(refresh);
 $('batches').onchange=e=>task(async()=>{
   const result=await api('batches/'+e.target.value);
-  ref=null;history.replaceState(null,'','/#ledger');select(result);
+  ref=null;history.replaceState(null,'','/?lang='+lang+'#ledger');select(result);
 });
 $('reset').onclick=()=>task(()=>publish(defaultTerms()));
 setInterval(()=>{
-  if(!busy && !document.hidden && !$('fund').hidden && (receipt||ref) && account)
-    refresh().catch(()=>notify('Unable to refresh supporter count.'));
+  if(!busy && !document.hidden && !$('fund').hidden && (receipt||ref||story) && account)
+    refresh().catch(()=>notify('refreshFailed'));
 },5000);
 
-const owner=photoInput($('owner'),photo=>match(photo).catch(e=>notify(e.message)));
+async function ensureBatch(){
+  if(!account.preview)return;
+  const {id,target,opening,purpose,roster}=account;
+  const result=await api('batches',{id,target,opening,purpose,roster});
+  if(account.preview&&account.id===id){
+    account=result;
+    list=[{id,target},...list.filter(b=>b.id!==id)];
+    localStorage.setItem(archive,JSON.stringify(list));
+  }
+}
+function renderShares(){
+  const options={mode:cardMode,upload:story?.upload,pickMode};
+  if(receipt)$('relay').value=showShare($('receipt-message'),account,relayCode(receipt),study,notify,options);
+
+  if(!story)return;
+  const {name,stats,code}=story;
+  const result=!stats?t('noMatch'):stats[0]===1?t('single',stats[1],stats[2]):t('closest',...stats);
+  $('match').textContent=t('meet',name)+' · '+result+' '+t('same');
+  showShare($('story-message'),account,code,study,notify,options);
+  $('share').hidden=false;
+}
+const owner=photoInput($('owner'),(photo,uploaded)=>match(photo,uploaded).catch(e=>notify(e.message)));
 $('try').onclick=()=>owner.select('clean');
 $('skip').onclick=()=>owner.select('none');
-async function match(photo){
+async function match(photo,uploaded){
   const seq=++matchSeq;
   $('share').hidden=true;
+  $('match').textContent='';
   const {id,roster}=account;
   const candidates=tier(rank(roster).value);
   if(!candidates.length)return;
-  let chosen=candidates[0],message='No photo comparison. Meet the first animal in the priority group.';
+  let chosen=candidates[0],stats;story=null;
   if(photo){
     const {fromCanvas}=await visual(),query=fromCanvas(photo.view);
     let best=-Infinity,illustrations=0;
@@ -224,16 +277,15 @@ async function match(photo){
       const value=cosine(query,fromCanvas(source));
       if(value>best){chosen=item;best=value;}
     }
-    message=(candidates.length===1?'One animal in the priority tier':'Closest of '+candidates.length+' priority animals')+
-      ' · '+illustrations+' illustrated stand-in'+(illustrations===1?'':'s')+' · cosine '+best.toFixed(3)+'.';
+    stats=[candidates.length,illustrations,best.toFixed(3)];
   }
-  const view=photo?.view||(await fixture('clean')).view;
   if(seq!==matchSeq)return;
-  $('match').textContent='Meet '+chosen.row.Name+'. '+message+' The pool stays the same.';
-  const card=shareCard(view,chosen.row.Name);
-  $('card-preview').replaceChildren(card);
-  $('download').href=card.toDataURL('image/png');
-  $('share').hidden=false;
+  await ensureBatch();
+  if(seq!==matchSeq)return;
+  const code=relayCode(receipt||(storyOrder??=pending?.order||uuid()));
+  localStorage.setItem('carepool.own.'+code,id);
+  story={upload:uploaded?photo.view:null,name:chosen.row.Name,stats,code};
+  pickMode(uploaded?'uploaded':'cat');
   void study?.story(!!photo);
 }
 
@@ -243,16 +295,16 @@ if(study){
   for(const link of document.querySelectorAll('nav a, #thanks a[href="#ledger"]'))
     if(link.hash!=='#fund')link.hidden=true;
   if(direct){
-    document.querySelector('.roster h2').textContent='Waiting for a home';
-    document.querySelector('#explain summary').textContent='How the shelter sets this cap';
-    $('pooled').hidden=true;
-    document.querySelector('label[for="gross"]').textContent='Your direct gift';
+    document.querySelector('.roster h2').dataset.i18n='waiting';
+    document.querySelector('#explain summary').dataset.i18n='how';
+    $('fund-value').hidden=true;
+    document.querySelector('label[for="gross"]').dataset.i18n='directGift';
   }
   if(study.arm==='photo')$('gift').before($('story'));
   const updateConsent=()=>{
     $('start-study').hidden=study.ready;
     if(account)renderPets();
-    if(study.ready)$('study-note').textContent='Choose a gift, then answer two quick questions on your receipt.';
+    if(study.ready){$('study-note').dataset.i18n='studyReady';$('study-note').textContent=t('studyReady');}
     previewGift();
   };
   updateConsent();
@@ -290,7 +342,7 @@ function route(){
   const tab=study?'fund':panel?'sandbox':['ledger','shelter','sandbox'].includes(key)?key:'fund';
   if(tab==='fund'){
     const token=new URLSearchParams(query).get('ref');
-    if(query!==undefined)ref=validRelay(token)?token:null;
+    if(query!==undefined)ref=validRelay(token)&&!localStorage.getItem("carepool.own."+token)?token:null;
     if(account)render();
   }
   for(const el of document.querySelectorAll('main > section'))el.hidden=el.id!==tab;
@@ -303,6 +355,13 @@ function route(){
   if(tab==='ledger'&&account&&!busy)task(refresh);
   if(!panel)window.scrollTo(0,0);
 }
+languages(()=>{
+  $('native-review').hidden=lang!=='bm';
+  if(notice)$('notice').textContent=message(notice);
+  for(const el of document.querySelectorAll('[data-error]'))if(el.dataset.error)el.textContent=message(el.dataset.error);
+  if(account)render();
+  shelter.update();lab.update();
+});
 window.onhashchange=route;
 route();
 task(async()=>{
@@ -314,7 +373,7 @@ task(async()=>{
     catch(e){if(readOnly)select(previewBatch());throw e;}
   }
   if(!id)return fresh();
-  if(!/^[a-f\d-]{36}$/i.test(id))throw Error('Invalid local batch link.');
+  if(!/^[a-f\d-]{36}$/i.test(id))throw Error('badLink');
   try{
     const batch=await api('batches/'+id);
     if(study){
@@ -326,7 +385,7 @@ task(async()=>{
   }
   catch(e){
     if((!linked||study)&&e.status===409)return fresh();
-    $('purpose').textContent='This local batch is unavailable. Open Ledger to start a fresh demo.';
+    $('purpose').dataset.i18n='unavailable';$('purpose').textContent=t('unavailable');
     throw e;
   }
 });

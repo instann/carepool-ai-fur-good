@@ -1,3 +1,4 @@
+import {t,localize} from './i18n.mjs';
 import {score} from '../models/core.mjs';
 import {sizes,states} from './intake.mjs';
 import {icon} from './photos.mjs';
@@ -14,7 +15,7 @@ function timed(fn){
     fn();count++;
     elapsed=performance.now()-start;
   }
-  const time=elapsed?(elapsed/count).toFixed(4)+' ms'+(count>1?' avg':''):'below clock resolution';
+  const time=elapsed?(elapsed/count).toFixed(4)+' ms'+(count>1?' '+t('avg'):''):t('below');
   return {value,time};
 }
 let kd,dual,m2,base;
@@ -28,7 +29,7 @@ export async function toggle(enabled){
 }
 export function loaded(){
   const bytes=32590+(m2?7421:0)+(dual?499985:kd?102280:base?3049:0);
-  return bytes.toLocaleString('en-US')+' B loaded this tab · shared files counted once';
+  return t('loaded',bytes.toLocaleString('en-US'));
 }
 export const slots=n=>n?Math.max(1,Math.round(n*.3)):0;
 export function rank(rows){
@@ -40,9 +41,10 @@ export function tier(ranked){
 }
 export function animal({row:r,i,risk},chronic=null){
   return '<img alt="" src="'+icon(r,i)+'"><span class="bio"><strong>'+escapeText(r.Name)+'</strong><small>'+
-    (r.Type===1?'Dog':'Cat')+' · '+r.Age+' mo · '+sizes[r.MaturitySize-1]+'</small><small>Sterilized · '+states[r.Sterilized-1]+
-    '　Vaccinated · '+states[r.Vaccinated-1]+'</small></span><span class="stat"><b>'+pct(risk)+'</b><small>Day 31 risk</small>'+
-    (chronic===null?'':'<small>Day 100 · '+pct(chronic)+'</small>')+'</span>';
+    t(r.Type===1?'Dog':'Cat')+' · '+t('mo',r.Age)+' · '+t(sizes[r.MaturitySize-1])+'</small><small>'+
+    t('Sterilized')+' · '+t(states[r.Sterilized-1])+'　'+t('Vaccinated')+' · '+t(states[r.Vaccinated-1])+'</small></span>'+
+    '<span class="stat"><b>'+pct(risk)+'</b><small>'+t('risk')+'</small>'+
+    (chronic===null?'':'<small>'+t('day',100)+' · '+pct(chronic)+'</small>')+'</span>';
 }
 export function warning(row,photo){
   return engine.chronic?dual.predict(row,photo?.input).day100.probability:null;
@@ -53,39 +55,41 @@ export const signals={
   Blur:[12,0.22172293489063166],Occlusion:[10,0.4601979375102478]
 };
 function review(photo){
-  if(!photo)return '<p class="muted">No reviewable photo. Tabular ranking stays available.</p>';
+  if(!photo)return '<p class="muted">'+t('noPhoto')+'</p>';
   const {value,time}=timed(()=>kd.predictRGB(...photo.input));
   return '<div class="row small"><b>KD_pix · 102.3 KB</b><span>'+time+'</span></div><div class="signals">'+
-    Object.entries(signals).map(([key,[index,cut]])=>'<div><small>'+key+'</small><b>'+value[index].toFixed(3)+'</b><small>'+
-      (value[index]>=cut?'Review':'Below cut')+' · '+cut.toFixed(3)+'</small></div>').join('')+
-    '</div><small>Ranking signals, never probabilities. Each cutoff marks the top 5% of 9,078 R3 development photos for that label. Free review only. No automatic rejection or cuteness score.</small>';
+    Object.entries(signals).map(([key,[index,cut]])=>'<div><small>'+t(key)+'</small><b>'+value[index].toFixed(3)+'</b><small>'+
+      (value[index]>=cut?t('check'):t('low'))+' · '+cut.toFixed(3)+'</small></div>').join('')+
+    '</div><small>'+t('signals')+'</small>';
 }
 export function inspect(row,photo,compare=false){
   const core=timed(()=>score(row));
-  let html='<div class="results"><div>core · 32.6 KB <b>'+pct(core.value)+'</b><small>Day 31 · '+core.time+'</small></div>';
+  let html='<div class="results"><div>core · 32.6 KB <b>'+pct(core.value)+'</b><small>'+t('day',31)+' · '+core.time+'</small></div>';
   if(compare){
     const baseline=timed(()=>m2.predict(row));
-    html+='<div>M2 · 7.4 KB <b>'+pct(baseline.value)+'</b><small>Day 31 · '+baseline.time+'</small></div>';
+    html+='<div>M2 · 7.4 KB <b>'+pct(baseline.value)+'</b><small>'+t('day',31)+' · '+baseline.time+'</small></div>';
   }
   html+='</div>'+review(photo);
   if(engine.chronic){
     const {value,time}=timed(()=>dual.predict(row,photo?.input));
-    html+='<div class="subhead">dual_pix · 500.0 KB including KD_pix · '+time+'</div>'+
-      '<div class="scroll"><table><thead><tr><th>Logit</th><th>TV2_pix · 31d</th><th>TV3_pix · 100d</th></tr></thead><tbody>'+
-      ['intercept','table','text','photo','logit','probability'].map(k=>'<tr><td>'+k+'</td>'+
+    html+='<div class="subhead">dual_pix · 500.0 KB '+t('includes')+' · '+time+'</div>'+
+      '<div class="scroll"><table><thead><tr><th>'+t('logit')+'</th><th>TV2_pix · 31</th><th>TV3_pix · 100</th></tr></thead><tbody>'+
+      ['intercept','table','text','photo','logit','probability'].map(k=>'<tr><td>'+t(k)+'</td>'+
         [value.day31,value.day100].map(h=>'<td>'+(k==='probability'?pct(h[k]):h[k].toFixed(4))+'</td>').join('')+'</tr>').join('')+
-      '</tbody></table></div><small>Weighted terms add to the logit. Missing photos use a zero input which can still yield a nonzero term. These hints never change priority or funding.</small>';
+      '</tbody></table></div><small>'+t('terms')+'</small>';
   }
-  return html+'<small class="foot">'+loaded()+'. Timings exclude decoding and loading. Fast calls are averaged over repeated runs.</small>';
+  return html+'<small class="foot">'+loaded()+' · '+t('timing')+'</small>';
 }
 export function profileForm(el,r){
-  const select=(key,label,opts)=>'<label>'+label+'<select name="'+key+'">'+opts.map((o,i)=>
-    '<option value="'+(i+1)+'" '+(r[key]===i+1?'selected':'')+'>'+o+'</option>').join('')+'</select></label>';
-  el.innerHTML='<label>Name<input name="Name" value="'+escapeText(r.Name)+'" required maxlength="60"></label>'+
-    select('Type','Species',['Dog','Cat'])+'<label>Age (months)<input name="Age" type="number" min="0" max="1200" required value="'+r.Age+'"></label>'+
-    select('MaturitySize','Adult size',sizes)+select('Sterilized','Sterilized',states)+select('Vaccinated','Vaccinated',states)+
-    select('Dewormed','Dewormed',states)+select('Gender','Sex',['Male','Female','Unknown'])+
-    '<label class="wide">Intake note · local only<textarea maxlength="4000" name="Description">'+escapeText(r.Description||'')+'</textarea></label>';
+  const label=key=>'<span data-i18n="'+key+'"></span>';
+  const select=(key,opts)=>'<label>'+label(key)+'<select name="'+key+'">'+opts.map((o,i)=>
+    '<option data-i18n="'+o+'" value="'+(i+1)+'" '+(r[key]===i+1?'selected':'')+'></option>').join('')+'</select></label>';
+  el.innerHTML='<label>'+label('Name')+'<input name="Name" value="'+escapeText(r.Name)+'" required maxlength="60"></label>'+
+    select('Type',['Dog','Cat'])+'<label>'+label('Age')+'<input name="Age" type="number" min="0" max="1200" required value="'+r.Age+'"></label>'+
+    select('MaturitySize',sizes)+select('Sterilized',states)+select('Vaccinated',states)+
+    select('Dewormed',states)+select('Gender',['Male','Female','Unknown'])+
+    '<label class="wide">'+label('note')+'<textarea maxlength="4000" name="Description">'+escapeText(r.Description||'')+'</textarea></label>';
+  localize(el);
 }
 export function readForm(el,row){
   if(!el.checkValidity())return null;
