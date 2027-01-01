@@ -1,6 +1,6 @@
 # Carepool V2 · Kaggle AI Fur Good
 
-[Live demo (Cloudflare Workers + D1)](https://carepool-demo.iiinstanguanqi.workers.dev) · [App guide](app/README.md) · [Reproduction notebook](notebooks/petfinder_carepool_m4_reproducible.ipynb) · [Distillation Pruner Audit](vision_exp/report.md) · [Demo Video](https://youtu.be/rpiCZ9Xsd9k)
+[Live demo (Cloudflare Workers + D1)](https://carepool-demo.iiinstanguanqi.workers.dev) · [App guide](app/README.md) · [Reproduction notebook](notebooks/petfinder_carepool_m4_reproducible.ipynb) · [Distillation Pruner Audit](vision_exp/report.md) · [Demo Video](https://youtu.be/IoDyFRYPsD4)
 
 Under a fixed budget covering only **30%** of waiting animals, Carepool's browser-edge ranking reaches **57.4%** of 100-day chronic stays, compared with **14.6%** under popularity selection (**3.9×**) and **30.4%** under uniform selection. Carepool reads PetFinder.my's existing listing fields as-is without schema changes and can be embedded on a rescuer page; either PetFinder.my or the individual shelter operates the pool. All payments, DuitNow QR frames, and shelter profiles in this demo are fictional simulations.
 
